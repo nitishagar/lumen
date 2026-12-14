@@ -19,7 +19,7 @@ const cloudflare = [
   { check: 'robots.txt', status: 'not yet', by: '' },
   { check: 'sitemap.xml', status: 'not yet', by: '' },
   { check: 'Link Headers (RFC 8288)', status: 'not yet', by: '' },
-  { check: 'Markdown for Agents', status: 'not yet', by: '#59' },
+  { check: 'Markdown for Agents', status: 'covered', by: 'markdown-negotiation' },
   { check: 'Content Signals', status: 'covered', by: 'ai-policy-consistency' },
   { check: 'AI bot rules in robots.txt', status: 'covered', by: 'ai-crawler-access' },
   { check: 'Web Bot Auth', status: 'not yet', by: '' },
@@ -37,6 +37,7 @@ const rules = [
   { id: 'llms-txt', group: 'understanding', specs: 'llms.txt [proposal]', gates: 'no — draft, opt in' },
   { id: 'content-in-raw-html', group: 'access', specs: 'lumen heuristic [non-standard]', gates: 'yes' },
   { id: 'ai-policy-consistency', group: 'access', specs: 'Content Signals [vendor-convention], AIPREF vocab/attach [ietf-draft], TDMRep [w3c-cg-draft], Bing tags [vendor-convention]', gates: 'yes' },
+  { id: 'markdown-negotiation', group: 'understanding', specs: 'Markdown for Agents [vendor-convention], llms.txt copies [proposal]', gates: 'no — draft, opt in' },
 ];
 const optIn = [
   { kind: 'cmd' as const, text: '{ "gate": { "includeDraftSpecs": true }   // lumen.config.json' },
@@ -80,8 +81,9 @@ const optIn = [
   <h2 id="gate">The draft-spec gate</h2>
   <p>
     Rules built on drafts and proposals report their findings but never fail
-    your build: an unstable spec must not break CI. Today that is
-    <code>llms-txt</code> (the llms.txt proposal). To fail on draft-spec
+    your build: an unstable spec must not break CI. Today those are
+    <code>llms-txt</code> (the llms.txt proposal) and
+    <code>markdown-negotiation</code> (vendor Markdown conventions). To fail on draft-spec
     findings too, opt in:
   </p>
   <Code lines={optIn} />

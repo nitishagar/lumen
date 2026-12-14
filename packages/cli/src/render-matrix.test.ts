@@ -104,7 +104,7 @@ describe('agent groups rendering (#60 I8)', () => {
     const md = renderMarkdown({ ...reportWith([matrixIssue()]), agents });
     expect(md).toContain('| Group | Passed | Specs |');
     expect(md).toContain('| access | 1/2 | lumen heuristic: content in raw HTML [non-standard], RFC 9309 [rfc], draft-kelley-aipref-training-preference-signal [ietf-draft], Cloudflare Content Signals [vendor-convention], draft-ietf-aipref-vocab [ietf-draft], draft-ietf-aipref-attach [ietf-draft], TDMRep [w3c-cg-draft], Bing page-level AI controls [vendor-convention] |');
-    expect(md).toContain('| understanding | 1/1 | llms.txt [proposal] |');
+    expect(md).toContain('| understanding | 1/1 | llms.txt [proposal], Cloudflare Markdown for Agents [vendor-convention], llms.txt Markdown copies [proposal] |');
     expect(md).toContain('| action | – | – |');
   });
 

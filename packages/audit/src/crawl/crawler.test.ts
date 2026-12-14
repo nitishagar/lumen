@@ -58,6 +58,9 @@ describe('crawler (core loop)', () => {
     await tick();
     expect(fetcher.inFlight).toBe(2);
     fetcher.release();
+    // Deferral choreography covered the crawl; post-crawl #59 probes hit the
+    // same deferred routes, so open the gate and let them drain themselves.
+    fetcher.undefer();
     const report = await pending;
     expect(report.stopReason).toBe('completed');
     expect(report.pages).toHaveLength(6);

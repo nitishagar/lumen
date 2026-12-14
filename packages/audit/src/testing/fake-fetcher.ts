@@ -44,6 +44,15 @@ export interface FakeRoute {
    * models a non-retrying fetcher so audit's header-driven 429 path is testable).
    */
   passStatus?: boolean;
+  /**
+   * #59: serve this entry only when the request headers match (every name
+   * present with an equal value, both case-insensitive). Entries with
+   * `whenHeaders` are tried first (first match wins, repeatable, never
+   * consumes the plain sequence); anything else falls through to the plain
+   * entries in sequence. A route with ONLY header entries answers 404 to
+   * plain requests.
+   */
+  whenHeaders?: Record<string, string>;
 }
 
 export interface FakeCall {
@@ -58,6 +67,8 @@ export class FakeFetcher implements Fetcher {
   private readonly routes: Map<string, readonly FakeRoute[]>;
   private readonly callsByRoute = new Map<string, number>();
   private readonly deferred = new Map<string, ((res: Response) => void)[]>();
+  /** #59: once opened by `undefer()`, deferred routes resolve immediately. */
+  private gateOpen = false;
   readonly log: FakeCall[] = [];
   inFlight = 0;
   maxInFlight = 0;
@@ -70,12 +81,25 @@ export class FakeFetcher implements Fetcher {
     this.now = now;
   }
 
-  private routeFor(url: string): FakeRoute {
+  private routeFor(url: string, init?: RequestInit): FakeRoute {
     const seq = this.routes.get(url);
     if (seq === undefined) return { status: 404, body: '' }; // realistic default: not found
+    // #59: header-aware entries win first (repeatable — no counter advance).
+    const headered = seq.filter((r) => r.whenHeaders !== undefined);
+    if (headered.length > 0) {
+      const headers = new Headers(init?.headers ?? {});
+      for (const r of headered) {
+        const wanted = r.whenHeaders ?? {};
+        if (Object.entries(wanted).every(([name, want]) => (headers.get(name) ?? '').toLowerCase() === want.toLowerCase())) {
+          return r;
+        }
+      }
+    }
+    const plain = seq.filter((r) => r.whenHeaders === undefined);
+    if (plain.length === 0) return { status: 404, body: '' };
     const n = this.callsByRoute.get(url) ?? 0;
     this.callsByRoute.set(url, n + 1);
-    return seq[Math.min(n, seq.length - 1)]!;
+    return plain[Math.min(n, plain.length - 1)]!;
   }
 
   private buildResponse(route: FakeRoute): Response {
@@ -127,14 +151,25 @@ export class FakeFetcher implements Fetcher {
     for (const key of [...this.deferred.keys()]) this.release(key);
   }
 
+  /**
+   * Open the deferral gate permanently: pending waiters settle and deferred
+   * routes resolve immediately from now on. For tests whose deferral
+   * choreography covers the crawl phase only — post-crawl work (e.g. #59
+   * markdown probes hitting the same deferred routes) then drains itself.
+   */
+  undefer(): void {
+    this.gateOpen = true;
+    this.release();
+  }
+
   async fetch(url: URL, init: RequestInit = {}): Promise<Response> {
     this.log.push({ url: url.href, at: this.now(), init });
     const signal = init.signal ?? undefined;
     if (signal?.aborted) throw new AbortedError('audit');
 
-    const route = this.routeFor(url.href);
+    const route = this.routeFor(url.href, init);
 
-    if (route.defer === true) {
+    if (route.defer === true && !this.gateOpen) {
       this.inFlight++;
       this.maxInFlight = Math.max(this.maxInFlight, this.inFlight);
       try {
@@ -186,10 +221,13 @@ export class FakeFetcher implements Fetcher {
    * legs share the exact same transport contract (manual redirects, per-hop
    * SSRF revalidation) as page fetches — infrastructure is therefore excluded
    * by route kind: `/robots.txt` paths and `application/xml` routes.
+   * #59 markdown probes are excluded by header: crawl fetches never send
+   * `Accept`, while every probe carries an explicit one.
    */
   pageCalls(): FakeCall[] {
     return this.log.filter((c) => {
       if ((c.init as { redirect?: string } | undefined)?.redirect !== 'manual') return false;
+      if (new Headers(c.init?.headers ?? {}).has('accept')) return false; // #59 probe, not a crawl fetch
       const path = new URL(c.url).pathname;
       if (path.endsWith('/robots.txt') || path.endsWith('.xml') || path.endsWith('/llms.txt') || path.endsWith('/tdmrep.json')) return false; // robots + sitemap + llms.txt + tdmrep infrastructure
       const seq = this.routes.get(c.url);
@@ -197,9 +235,17 @@ export class FakeFetcher implements Fetcher {
     });
   }
 
+  /**
+   * Crawl fetches of `url`. #59 markdown probes (identified by their explicit
+   * `Accept` header — crawl fetches never send one) are not counted.
+   */
   countFor(url: string): number {
     let n = 0;
-    for (const c of this.log) if (c.url === url) n++;
+    for (const c of this.log) {
+      if (c.url !== url) continue;
+      if (new Headers(c.init?.headers ?? {}).has('accept')) continue; // #59 probe
+      n++;
+    }
     return n;
   }
 }

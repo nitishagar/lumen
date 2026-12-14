@@ -181,6 +181,27 @@ const siteBattery = (): readonly { name: string; ctx: SiteContext }[] => {
         sitemaps: [],
       },
     },
+    {
+      // #59: fires markdown-negotiation with a missing-Vary warning.
+      name: 'markdown-no-vary',
+      ctx: {
+        ...base,
+        robots: { body: 'User-agent: *\nAllow: /\n', outcome: 'ok' as const },
+        sitemaps: [],
+        markdown: {
+          outcome: 'ok' as const,
+          pages: [{
+            url: 'https://example.com/',
+            htmlWords: 100,
+            advertised: null,
+            negotiated: { url: 'https://example.com/', status: 200, contentType: 'text/markdown', vary: null, xMarkdownTokens: null, finalUrl: null, bytes: 120, words: 50, start: '# T\n\nBody.\n', truncated: false },
+            alternate: { url: 'https://example.com/index.md', status: 404, contentType: null, vary: null, xMarkdownTokens: null, finalUrl: null, bytes: 0, words: 0, start: '', truncated: false },
+            guessed: true,
+          }],
+          cacheCheck: { status: 200, contentType: 'text/html' },
+        },
+      },
+    },
   ];
 };
 

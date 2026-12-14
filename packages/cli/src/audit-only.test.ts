@@ -15,7 +15,7 @@ const PAGE = `<!doctype html><html lang="en"><head><title>Only fixture with a fi
 <meta name="description" content="An adequately long meta description for the fixture page."></head>
 <body><h1>Only fixture</h1><p>hello</p></body></html>`;
 
-const AGENT_RULE_IDS = ['ai-crawler-access', 'llms-txt', 'content-in-raw-html', 'ai-policy-consistency'];
+const AGENT_RULE_IDS = ['ai-crawler-access', 'llms-txt', 'content-in-raw-html', 'ai-policy-consistency', 'markdown-negotiation'];
 
 let server: Server;
 let base: string;

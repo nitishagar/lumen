@@ -8,6 +8,18 @@ All notable changes to lumen are documented here. The format follows
 
 ### Added
 
+- **Markdown negotiation rule (#59)**: the new `agents`/`understanding`
+  site rule `markdown-negotiation` probes `Accept: text/markdown`
+  negotiation plus the advertised Markdown alternate (or one `.md` guess)
+  on the seed and up to `crawl.markdownProbeCap` spread pages (default 5),
+  paced and bounded at `2 * (cap + 1) + 1` requests. It warns on a missing
+  `Vary: Accept`, broken advertised alternates, Markdown truncated under
+  30% of visible words, and cache-unsafe seeds; absent support is one info
+  finding with setup guidance. Crawl-time capture adds per-page
+  `meta.visibleWords` and `meta.markdownAlternate` (RFC 8288 `Link` header
+  parsing included). Covers the Cloudflare "Markdown for Agents" rubric
+  check; findings never gate without `gate.includeDraftSpecs`.
+
 - **llms.txt v2.1 + Lighthouse parity (#57)**: the `agents`/`understanding`
   site rule `llms-txt` now judges `/llms.txt` against llmstxt.org v2.1 (pure
   line parser with 1-based lines for H1/H2-in-preamble, double H1, bad
@@ -120,7 +132,7 @@ All notable changes to lumen are documented here. The format follows
   first. CLI-only (never an MCP tool).
 
 
-- **Two new audit rules (part of the 37 built-in rules this release ships)**: `hreflang-present`
+- **Two new audit rules (part of the 38 built-in rules this release ships)**: `hreflang-present`
   (info) and `duplicate-content` (warning, sha256 body-hash grouping)
   ([#37](https://github.com/nitishagar/lumen/pull/37)).
 - **Audit history**: kind-aware JSONL history store with

@@ -14,6 +14,7 @@ import { ogTagsMissing } from './social.js';
 import { robotsInvalid, sitemapInvalid } from './site.js';
 import { aiCrawlerAccess, llmsTxt } from './ai-search.js';
 import { aiPolicyConsistency } from './ai-policy.js';
+import { markdownNegotiation } from './markdown-negotiation.js';
 import { contentInRawHtml, metaRefreshRedirect, securityHeaders, structuredDataInvalid, structuredDataRequiredProps, thinContent, twitterCardMissing } from './integrity.js';
 import { brokenExternalLink, canonicalTargetInvalid, hreflangReciprocity, orphanPage, sitemapUrlNonindexable } from './integrity-crawl.js';
 import type { CrawlRule, ResolvedAuditConfig, ResolvedThresholds, SiteRule } from '../types.js';
@@ -127,6 +128,20 @@ export const BUILT_IN_RULES: readonly BuiltinSpec[] = [
     ],
     maps: { cloudflare: ['Content Signals'] },
     gateDefault: true,
+  },
+  {
+    id: 'markdown-negotiation',
+    defaultSeverity: 'info',
+    categories: ['agents'],
+    make: (s: Severity) => markdownNegotiation(s),
+    kind: 'site',
+    agentGroup: 'understanding',
+    specs: [
+      { name: 'Cloudflare Markdown for Agents', url: 'https://developers.cloudflare.com/fundamentals/reference/markdown-for-agents/', version: '2026-11-25', maturity: 'vendor-convention', asOf: '2026-12-14' },
+      { name: 'llms.txt Markdown copies', url: 'https://llmstxt.org/', version: '2.1', maturity: 'proposal', asOf: '2026-12-14' },
+    ],
+    maps: { cloudflare: ['Markdown for Agents'] },
+    gateDefault: false,
   },
 ];
 

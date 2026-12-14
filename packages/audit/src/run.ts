@@ -21,13 +21,14 @@ import { normalizeKey } from './crawl/url-normalize.js';
 import type { CrawlGate, CrawledPage } from './crawl/crawler.js';
 import { builtInRuleMetadata, createRuleSet } from './rules/rule-set.js';
 import type { AgentRuleRan } from './report/assemble.js';
-import type { LlmsSubpath, LlmsTxtEvidence, RobotsEvidence, RuleContext, SiteContext, SiteRule, SitemapEvidence } from './types.js';
+import type { LlmsSubpath, LlmsTxtEvidence, MarkdownEvidence, RobotsEvidence, RuleContext, SiteContext, SiteRule, SitemapEvidence } from './types.js';
 import { AI_USER_AGENTS } from './data/ai-user-agents.js';
 import { SCHEMA_REQUIRED_PROPS_VERSION } from './rules/integrity.js';
 import { robotsGate } from './crawl/robots-policy.js';
 import { RateLimiter } from './crawl/rate-limiter.js';
 import { discoverSitemaps } from './crawl/sitemap.js';
 import { collectLlmsLinks, fetchLlmsTxt, pickSubpathPrefixes, probeUrls } from './llms-evidence.js';
+import { collectMarkdownEvidence } from './markdown-evidence.js';
 import { fetchTdmrep } from './tdmrep.js';
 import type { TdmrepEvidence } from './tdmrep.js';
 import { assembleReport } from './report/assemble.js';
@@ -171,6 +172,21 @@ export const runSiteAudit = async (
       warnings.push('tdmrep_check_aborted');
     }
   }
+  // #59: Markdown probes run only when the rule runs (skipped otherwise).
+  let markdownEvidence: MarkdownEvidence | undefined;
+  if (siteRulesWanted(ruleSet, 'markdown-negotiation')) {
+    markdownEvidence = await collectMarkdownEvidence(result.pages, {
+      seed,
+      deps,
+      limiter,
+      signal,
+      cap: resolved.crawl.markdownProbeCap ?? 5,
+      stop: result.stop,
+    });
+    if (markdownEvidence.outcome === 'not_checked' && signal?.aborted === true) {
+      warnings.push('markdown_check_aborted');
+    }
+  }
   // #60: deprecated `--only` category aliases are recorded in the report.
   for (const alias of ruleSet.deprecatedCategoryUses) {
     warnings.push(`deprecated_category:${alias}`);
@@ -195,6 +211,8 @@ export const runSiteAudit = async (
     tdmrep: tdmrepEvidence,
     // #56: the seed page's retained AI signals (undefined = seed not checked).
     seedSignals: result.pages.find((p) => p.url === normalizeKey(seed))?.meta?.aiSignals,
+    // #59: Markdown probe evidence (undefined = rule not selected).
+    ...(markdownEvidence === undefined ? {} : { markdown: markdownEvidence }),
   }, ruleErrors, warnings);
   attributeSiteIssues(result.pages, siteIssues, seed, warnings);
 

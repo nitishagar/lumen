@@ -31,6 +31,8 @@ import type {
 import { extractLinks } from './links.js';
 import type { AiPageSignals } from '../rules/ai-signals.js';
 import { extractAiSignals } from '../rules/ai-signals.js';
+import { visibleWordCount } from '../rules/integrity.js';
+import { markdownAlternateFromDom, markdownAlternateFromLinkHeader } from '../rules/link-header.js';
 import { Frontier } from './frontier.js';
 import type { FrontierEntry } from './frontier.js';
 import { fetchPage } from './fetch-page.js';
@@ -50,7 +52,14 @@ export interface CrawledPage {
   robotsAllowed: boolean;
   depth: number;
   /** E1.6 C2: retained meta signals (noindex/canonical) for integrity rules. */
-  meta?: { noindex?: boolean; canonicalHref?: string; aiSignals?: AiPageSignals };
+  meta?: {
+    noindex?: boolean;
+    canonicalHref?: string;
+    aiSignals?: AiPageSignals;
+    /** #59: visible words (every HTML page) + advertised Markdown alternate. */
+    visibleWords?: number;
+    markdownAlternate?: string;
+  };
   skipped?: { reason: SkipReason };
   title?: string;
   /**
@@ -145,11 +154,20 @@ export const crawl = async (o: CrawlOptions): Promise<CrawlResult> => {
     outLinksByKey.set(entry.key, page.outLinks);
   };
 
-  /** E1.6 C2: the two meta signals integrity rules need (DOM is not retained). */
+  /** E1.6 C2: the meta signals rules need (DOM is not retained). HTML pages only. */
   const metaOf = (
     dom: CheerioAPI,
-    seedHeaders?: Headers,
-  ): { noindex?: boolean; canonicalHref?: string; hreflang?: { lang: string; href: string }[]; aiSignals?: AiPageSignals } | undefined => {
+    pageUrl: URL,
+    pageHeaders: Headers,
+    isSeed: boolean,
+  ): {
+    noindex?: boolean;
+    canonicalHref?: string;
+    hreflang?: { lang: string; href: string }[];
+    aiSignals?: AiPageSignals;
+    visibleWords: number;
+    markdownAlternate?: string;
+  } => {
     const metaContent = dom('meta[name="robots"]').attr('content');
     const headerNoindex = [...dom('meta[http-equiv="X-Robots-Tag" i]')].some((el) =>
       /(^|,)\s*noindex\s*(,|$)/i.test(dom(el).attr('content') ?? ''),
@@ -163,16 +181,21 @@ export const crawl = async (o: CrawlOptions): Promise<CrawlResult> => {
         hreflang.push({ lang: dom(el).attr('hreflang') ?? '', href: dom(el).attr('href') ?? '' });
       }
     });
-    // #56: seed-page AI signals ride `meta.aiSignals` (seed HTML only — other
-    // pages pass no headers). Always present on the seed so the policy rule
-    // can tell "checked, nothing found" from "seed not checked".
-    const aiSignals = seedHeaders === undefined ? undefined : extractAiSignals(seedHeaders, dom);
-    if (!noindex && canonicalHref === undefined && hreflang.length === 0 && aiSignals === undefined) return undefined;
+    // #56: seed-page AI signals ride `meta.aiSignals` (seed HTML only).
+    // Always present on the seed so the policy rule can tell "checked,
+    // nothing found" from "seed not checked".
+    const aiSignals = isSeed ? extractAiSignals(pageHeaders, dom) : undefined;
+    // #59: the `<link>` tag wins over the `Link` header; visible words ride
+    // every HTML page (the truncation ratio needs them post-crawl).
+    const markdownAlternate =
+      markdownAlternateFromDom(dom, pageUrl) ?? markdownAlternateFromLinkHeader(pageHeaders.get('link'), pageUrl);
     return {
+      visibleWords: visibleWordCount(dom),
       ...(noindex ? { noindex: true } : {}),
       ...(canonicalHref !== undefined ? { canonicalHref } : {}),
       ...(hreflang.length > 0 ? { hreflang } : {}),
       ...(aiSignals === undefined ? {} : { aiSignals }),
+      ...(markdownAlternate === undefined ? {} : { markdownAlternate }),
     };
   };
 
@@ -297,8 +320,9 @@ export const crawl = async (o: CrawlOptions): Promise<CrawlResult> => {
       depth: entry.depth,
       title: dom('title').first().text() || undefined,
       bodyHash,
-      // #56: the real seed only (entry.key === seedKey), not sitemap-seeded depth-0 pages.
-      meta: metaOf(dom, entry.key === seedKey ? pageContext.headers : undefined),
+      // #56: aiSignals ride the real seed only (entry.key === seedKey), not
+      // sitemap-seeded depth-0 pages; #59 headers ride every HTML page.
+      meta: metaOf(dom, pageContext.url, pageContext.headers, entry.key === seedKey),
       issues,
       outLinks,
       ...(redirected ? { redirectChain: [entry.key, finalUrlHref] } : {}),

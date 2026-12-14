@@ -97,4 +97,12 @@ export const RULES_CATALOG: readonly RuleCatalogEntry[] = Object.freeze([
     ],
     gateDefault: true,
   }),
+  entry('markdown-negotiation', 'info', 'serve Markdown via Accept negotiation with Vary: Accept, an advertised alternate, or .md siblings', {
+    agentGroup: 'understanding',
+    specs: [
+      { name: 'Cloudflare Markdown for Agents', url: 'https://developers.cloudflare.com/fundamentals/reference/markdown-for-agents/', version: '2026-11-25', maturity: 'vendor-convention', asOf: '2026-12-14' },
+      { name: 'llms.txt Markdown copies', url: 'https://llmstxt.org/', version: '2.1', maturity: 'proposal', asOf: '2026-12-14' },
+    ],
+    gateDefault: false,
+  }),
 ]);

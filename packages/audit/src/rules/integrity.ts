@@ -222,11 +222,14 @@ export const twitterCardMissing = (severity: Severity): AuditRule => ({
 });
 
 const WORD_RE = /[\p{L}\p{N}']+/gu;
+/** Words in a text run (letters/digits/apostrophe runs) — shared by visible-word and Markdown counts. */
+export const countWords = (text: string): number => (text.match(WORD_RE) ?? []).length;
+
 export const visibleWordCount = (dom: CheerioAPI): number => {
   // Detached clone — never mutate the shared page DOM mid-rule-loop.
   const detached = dom('body').clone();
   detached.find('script, style, svg, noscript').remove();
-  return (detached.text().match(WORD_RE) ?? []).length;
+  return countWords(detached.text());
 };
 
 export const thinContent = (severity: Severity, t: ResolvedThresholds): AuditRule => ({

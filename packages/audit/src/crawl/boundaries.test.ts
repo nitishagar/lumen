@@ -75,7 +75,7 @@ describe('body boundaries (I15)', () => {
     expect(report.pages[0]?.bytes).toBe(3_000_000);
     // Site rules (E1.6) attribute to the seed row — no PAGE-rule issue is
     // fabricated for the oversized page.
-    expect(report.pages[0]?.issues.every((i) => i.ruleId.endsWith('-invalid') || i.ruleId.startsWith('ai-') || i.ruleId === 'llms-txt' || i.ruleId === 'robots-invalid')).toBe(true);
+    expect(report.pages[0]?.issues.every((i) => i.ruleId.endsWith('-invalid') || i.ruleId.startsWith('ai-') || i.ruleId === 'llms-txt' || i.ruleId === 'robots-invalid' || i.ruleId === 'markdown-negotiation')).toBe(true);
     expect(report.pages[0]?.issues.some((i) => i.ruleId === 'thin-content')).toBe(false);
     expect(report.summary.pagesSkipped).toBe(1);
   });

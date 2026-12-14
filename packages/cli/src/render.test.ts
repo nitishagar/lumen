@@ -72,7 +72,7 @@ describe('renderSarif', () => {
     void run;
     expect(run.tool.driver.name).toBe('lumen');
     expect(run.tool.driver.informationUri).toContain('nitishagar.github.io/lumen');
-    expect(run.tool.driver.rules).toHaveLength(37); // ALL built-ins (plugin ids would append)
+    expect(run.tool.driver.rules).toHaveLength(38); // ALL built-ins (plugin ids would append)
     const byId = new Map(run.tool.driver.rules.map((r) => [r.id, r]));
     expect(byId.get('title-missing')?.helpUri).toContain('#title-missing');
     expect(byId.get('title-missing')?.help?.text).toContain('<title>');
@@ -95,7 +95,7 @@ describe('renderSarif', () => {
     const doc = JSON.parse(renderSarif(report([issue('my-plugin-rule', 'warning')])));
     const ids = doc.runs[0].tool.driver.rules.map((r: { id: string }) => r.id);
     expect(ids).toContain('my-plugin-rule');
-    expect(ids).toHaveLength(38);
+    expect(ids).toHaveLength(39);
     const plugin = doc.runs[0].tool.driver.rules.find((r: { id: string }) => r.id === 'my-plugin-rule');
     expect(plugin.helpUri).toBeUndefined();
   });

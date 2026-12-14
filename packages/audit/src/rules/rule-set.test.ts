@@ -204,11 +204,11 @@ describe('rule-set configuration (I2)', () => {
   it('#60: computeIgnoredRuleIds lists gateDefault:false actives, [] on opt-in', () => {
     const rs = createRuleSet(resolveAuditConfig({}));
     const rules = [...rs.pageRules, ...rs.crawlRules, ...rs.siteRules];
-    expect(computeIgnoredRuleIds(rules, false)).toEqual(['llms-txt']);
+    expect(computeIgnoredRuleIds(rules, false)).toEqual(['llms-txt', 'markdown-negotiation']);
     expect(computeIgnoredRuleIds(rules, true)).toEqual([]);
     // --only runs still ignore the draft rule when it is active...
     const agents = createRuleSet(resolveAuditConfig({ only: ['agents'] }));
-    expect(computeIgnoredRuleIds([...agents.pageRules, ...agents.crawlRules, ...agents.siteRules], false)).toEqual(['llms-txt']);
+    expect(computeIgnoredRuleIds([...agents.pageRules, ...agents.crawlRules, ...agents.siteRules], false)).toEqual(['llms-txt', 'markdown-negotiation']);
     // ...but not when it is filtered out.
     const one = createRuleSet(resolveAuditConfig({ only: ['title-missing'] }));
     expect(computeIgnoredRuleIds([...one.pageRules, ...one.crawlRules, ...one.siteRules], false)).toEqual([]);
@@ -219,23 +219,24 @@ describe('rule-set configuration (I2)', () => {
     expect(computeIgnoredRuleIds([...withPlugins.pageRules, ...withPlugins.crawlRules, ...withPlugins.siteRules], false)).toEqual([
       'draft-plugin',
       'llms-txt',
+      'markdown-negotiation',
     ]);
     // a severity override opts a draft rule back into gating.
-    expect(computeIgnoredRuleIds(rules, false, ['llms-txt'])).toEqual([]);
-    expect(computeIgnoredRuleIds(rules, false, ['title-missing'])).toEqual(['llms-txt']);
+    expect(computeIgnoredRuleIds(rules, false, ['llms-txt', 'markdown-negotiation'])).toEqual([]);
+    expect(computeIgnoredRuleIds(rules, false, ['title-missing'])).toEqual(['llms-txt', 'markdown-negotiation']);
   });
 
   it('#60: --only agents runs exactly the agent rules', () => {
     const rs = createRuleSet(resolveAuditConfig({ only: ['agents'] }));
     const ids = [...rs.pageRules, ...rs.crawlRules, ...rs.siteRules].map((r) => r.id).sort();
-    expect(ids).toEqual(['ai-crawler-access', 'ai-policy-consistency', 'content-in-raw-html', 'llms-txt']);
+    expect(ids).toEqual(['ai-crawler-access', 'ai-policy-consistency', 'content-in-raw-html', 'llms-txt', 'markdown-negotiation']);
     expect(rs.deprecatedCategoryUses).toEqual([]);
   });
 
   it('#60: --only ai-search runs the same rules and records the alias use', () => {
     const rs = createRuleSet(resolveAuditConfig({ only: ['ai-search'] }));
     const ids = [...rs.pageRules, ...rs.crawlRules, ...rs.siteRules].map((r) => r.id).sort();
-    expect(ids).toEqual(['ai-crawler-access', 'ai-policy-consistency', 'content-in-raw-html', 'llms-txt']);
+    expect(ids).toEqual(['ai-crawler-access', 'ai-policy-consistency', 'content-in-raw-html', 'llms-txt', 'markdown-negotiation']);
     expect(rs.deprecatedCategoryUses).toEqual(['ai-search']);
   });
 
@@ -255,7 +256,7 @@ describe('rule-set configuration (I2)', () => {
   it('#60: every agent rule declares ≥1 spec with maturity + URL', () => {
     const meta = builtInRuleMetadata();
     const agents = meta.filter((m) => m.categories.includes('agents'));
-    expect(agents.map((m) => m.id).sort()).toEqual(['ai-crawler-access', 'ai-policy-consistency', 'content-in-raw-html', 'llms-txt']);
+    expect(agents.map((m) => m.id).sort()).toEqual(['ai-crawler-access', 'ai-policy-consistency', 'content-in-raw-html', 'llms-txt', 'markdown-negotiation']);
     for (const m of agents) {
       expect(m.specs?.length ?? 0, m.id).toBeGreaterThanOrEqual(1);
       for (const s of m.specs ?? []) {

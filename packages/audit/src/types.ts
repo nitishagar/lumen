@@ -154,6 +154,65 @@ export interface SiteContext {
    * so it never sets this). Undefined means allowed/unknown.
    */
   readonly seedRobotsAllowed?: boolean;
+  /**
+   * #59: Markdown probe evidence (absent on older callers — the rule
+   * reports "not checked", never a pass).
+   */
+  readonly markdown?: MarkdownEvidence;
+}
+
+/** #59: one Markdown probe outcome (negotiation, alternate/guess, cache). */
+export interface MarkdownProbe {
+  readonly url: string;
+  /** Final status, or null when no response arrived (see `error`). */
+  readonly status: number | null;
+  readonly contentType: string | null;
+  /** Raw `Vary` header (null when absent). */
+  readonly vary: string | null;
+  /** Raw `x-markdown-tokens` header (Cloudflare; recorded, never judged). */
+  readonly xMarkdownTokens: string | null;
+  /** Final URL after the platform's redirect following (null when unfollowed/unknown). */
+  readonly finalUrl: string | null;
+  /** Response bytes read (capped). */
+  readonly bytes: number;
+  /** Words in the (possibly capped) body text. */
+  readonly words: number;
+  /** Body prefix for the HTML/Markdown sniff. */
+  readonly start: string;
+  /** The body exceeded the read cap (word counts are lower bounds). */
+  readonly truncated: boolean;
+  /** Thrown error class name when no response arrived. */
+  readonly error?: string;
+}
+
+/** #59: one sampled page — negotiation probe + alternate-or-guess probe. */
+export interface MarkdownPageEvidence {
+  readonly url: string;
+  /** Visible HTML words at crawl time (the truncation denominator). */
+  readonly htmlWords: number;
+  /** The advertised alternate URL, or null when the page advertises none. */
+  readonly advertised: string | null;
+  /** GET with `Accept: text/markdown`. */
+  readonly negotiated: MarkdownProbe;
+  /** GET of the advertised alternate, or of the one `.md` guess. */
+  readonly alternate: MarkdownProbe;
+  /** True when `alternate` is a `.md` guess rather than advertised. */
+  readonly guessed: boolean;
+}
+
+/** #59: the seed cache-safety re-request (default `Accept`). */
+export interface MarkdownCacheCheck {
+  readonly status: number | null;
+  readonly contentType: string | null;
+  readonly error?: string;
+}
+
+/** #59: site-level Markdown evidence (sampled pages + seed cache check). */
+export interface MarkdownEvidence {
+  readonly outcome: 'ok' | 'not_checked';
+  readonly pages: readonly MarkdownPageEvidence[];
+  /** Null when the seed was not sampled (nothing to re-request). */
+  readonly cacheCheck: MarkdownCacheCheck | null;
 }
 
 /** The third rule kind (E1.6 FR-2): once per audit, against the whole-site evidence. */
@@ -191,6 +250,9 @@ export interface CrawlIndexEntry {
     hreflang?: readonly { lang: string; href: string }[];
     /** #56: seed-page AI signals (seed HTML pages only). */
     aiSignals?: AiPageSignals;
+    /** #59: visible words (every HTML page) + advertised Markdown alternate. */
+    visibleWords?: number;
+    markdownAlternate?: string;
   };
 }
 

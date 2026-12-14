@@ -18,6 +18,8 @@ export interface CrawlBudgets {
   externalLinkCap?: number;
   /** #57: the llms.txt link check's per-run cap (call-site default 50). */
   llmsTxtLinkCap?: number;
+  /** #59: sampled non-seed pages for Markdown probes (call-site default 5). */
+  markdownProbeCap?: number;
 }
 
 /** R3 defaults; the config loader hard-clamps `maxPages` at 10 000. */

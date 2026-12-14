@@ -247,3 +247,22 @@ describe('crawl.llmsTxtLinkCap (#57)', () => {
     }
   });
 });
+
+describe('crawl.markdownProbeCap (#59)', () => {
+  it('absent ⇒ the key stays undefined (call-site default 5 applies)', async () => {
+    expect((await load(null)).crawl.markdownProbeCap).toBeUndefined();
+    expect((await load('{}')).crawl.markdownProbeCap).toBeUndefined();
+  });
+
+  it('accepts a positive integer', async () => {
+    expect((await load('{"crawl":{"markdownProbeCap":3}}')).crawl.markdownProbeCap).toBe(3);
+  });
+
+  it('rejects 0, non-integers and non-numbers', async () => {
+    for (const bad of ['0', '1.5', '"x"']) {
+      const err = await load(`{"crawl":{"markdownProbeCap":${bad}}}`).catch((e: unknown) => e);
+      expect(err, bad).toBeInstanceOf(ConfigError);
+      expect(((err as ConfigError).details[0]?.path ?? ''), bad).toBe('crawl.markdownProbeCap');
+    }
+  });
+});

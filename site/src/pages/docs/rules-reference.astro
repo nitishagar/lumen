@@ -48,6 +48,7 @@ const rules: readonly Rule[] = [
   { id: 'llms-txt', severity: 'info', categories: ['agents'], fires: 'always (site rule) — judges /llms.txt against llmstxt.org v2.1 with line numbers, reports the Lighthouse llms-txt verdict in evidence, warns on HTML catch-all / robots.txt-copy deployments, checks same-origin links within crawl.llmsTxtLinkCap (default 50; cross-origin needs crawl.checkExternal), and probes the top-3 subpath files' },
   { id: 'content-in-raw-html', severity: 'warning', categories: ['agents'], fires: 'SPA-shell signature with few visible words in the server HTML (HEURISTIC — primary content probably needs JavaScript)' },
   { id: 'ai-policy-consistency', severity: 'info', categories: ['agents'], fires: 'always (site rule) — tabulates every AI usage signal (robots groups, shared training token, Content-Signal, Content-Usage, Bing tags, TDMRep, page tokens, JSON-LD) and flags contradictions as warnings; never recommends a policy' },
+  { id: 'markdown-negotiation', severity: 'info', categories: ['agents'], fires: 'always (site rule) — probes Accept: text/markdown negotiation plus the advertised alternate or one .md guess on the seed + crawl.markdownProbeCap spread pages (default 5); warns on missing Vary, broken alternates, truncation and cache-unsafety' },
 ];
 
 const sevBadge: Record<Rule['severity'], string> = {
@@ -78,13 +79,13 @@ const incompleteExample = `{
   toc={[
     { id: 'severity', label: 'Severity model' },
     { id: 'scoring', label: 'Scoring' },
-    { id: 'rules', label: 'The 37 rules' },
+    { id: 'rules', label: 'The 38 rules' },
     { id: 'overrides', label: 'Overrides' },
     { id: 'examples', label: 'Issue + incomplete reports' },
   ]}
 >
   <p>
-    lumen’s audit engine ships 37 built-in rules across meta, content, links,
+    lumen’s audit engine ships 38 built-in rules across meta, content, links,
     technical, performance, accessibility and social categories. Rules are
     small, evidence-first, and plugin-shaped — the audit engine accepts
     additional rules via the plugin registry.
@@ -116,7 +117,7 @@ const incompleteExample = `{
     was actually audited scores 0 — honest, not generous.
   </p>
 
-  <h2 id="rules">The 37 rules</h2>
+  <h2 id="rules">The 38 rules</h2>
   <table>
     <thead>
       <tr><th scope="col">Rule id</th><th scope="col">Default</th><th scope="col">Categories</th><th scope="col">Fires when</th></tr>

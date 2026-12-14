@@ -12,9 +12,9 @@ const totals = (entries: readonly CoverageEntry[]): { covered: number; total: nu
 });
 
 describe('agent-coverage data file (#60)', () => {
-  it('totals: lighthouse 1/7, cloudflare 2/15 (flip entries as later steps land)', () => {
+  it('totals: lighthouse 1/7, cloudflare 3/15 (flip entries as later steps land)', () => {
     expect(totals(AGENT_COVERAGE.lighthouse)).toEqual({ covered: 1, total: 7 });
-    expect(totals(AGENT_COVERAGE.cloudflare)).toEqual({ covered: 2, total: 15 });
+    expect(totals(AGENT_COVERAGE.cloudflare)).toEqual({ covered: 3, total: 15 });
   });
 
   it('covered entries name their rule; not-yet entries name none', () => {

@@ -51,7 +51,7 @@ export const AGENT_COVERAGE: AgentCoverageData = Object.freeze({
     entry('robots.txt'),
     entry('sitemap.xml'),
     entry('Link Headers (RFC 8288)'),
-    entry('Markdown for Agents', undefined, '#59'),
+    entry('Markdown for Agents', 'markdown-negotiation'),
     entry('Content Signals', 'ai-policy-consistency'),
     entry('AI bot rules in robots.txt', 'ai-crawler-access'),
     entry('Web Bot Auth'),
