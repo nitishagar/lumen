@@ -5,6 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import type { AuditRule } from '@lumen-seo/core';
 import { runSiteAudit } from './run.js';
 import { FakeFetcher } from './testing/fake-fetcher.js';
 import type { FakeRoute } from './testing/fake-fetcher.js';
@@ -29,13 +30,23 @@ const audit = (over: Record<string, FakeRoute>, config: Parameters<typeof runSit
   runSiteAudit(new URL(ORIGIN), config, makeTestDeps(new FakeFetcher(routes(over))));
 
 describe('--only filter (E1.7 FR-4)', () => {
-  it('--only ai-search runs exactly the 3 GEO rules (plus nothing else)', async () => {
-    const report = await audit({}, { only: ['ai-search'] });
+  it('--only agents runs exactly the 3 agent rules (plus nothing else)', async () => {
+    const report = await audit({}, { only: ['agents'] });
     const ruleIds = new Set(report.pages.flatMap((p) => p.issues).map((i) => i.ruleId));
     expect(ruleIds).toEqual(new Set(['ai-crawler-access', 'llms-txt', 'content-in-raw-html'].filter((id) => ruleIds.has(id))));
     expect(ruleIds.has('title-missing')).toBe(false);
     expect(ruleIds.size).toBeLessThanOrEqual(3);
     expect(ruleIds.size).toBeGreaterThan(0); // M18: the filter actually RAN rules
+  });
+
+  it('#60: --only ai-search is a deprecated alias for agents and warns', async () => {
+    const report = await audit({}, { only: ['ai-search'] });
+    const ruleIds = new Set(report.pages.flatMap((p) => p.issues).map((i) => i.ruleId));
+    expect(ruleIds.size).toBeGreaterThan(0);
+    for (const id of ruleIds) {
+      expect(['ai-crawler-access', 'llms-txt', 'content-in-raw-html'], id).toContain(id);
+    }
+    expect(report.configSnapshot.discoveryWarnings as string[]).toContain('deprecated_category:ai-search');
   });
 
   it('--only with a rule id runs just that rule', async () => {
@@ -44,9 +55,92 @@ describe('--only filter (E1.7 FR-4)', () => {
     expect(ruleIds).toEqual(new Set(['ai-crawler-access']));
   });
 
+  it('#60: alias + canonical name together still run once and warn once', async () => {
+    const report = await audit({}, { only: ['agents', 'ai-search'] });
+    const ruleIds = new Set(report.pages.flatMap((p) => p.issues).map((i) => i.ruleId));
+    expect(ruleIds.size).toBeGreaterThan(0);
+    for (const id of ruleIds) {
+      expect(['ai-crawler-access', 'llms-txt', 'content-in-raw-html'], id).toContain(id);
+    }
+    const warnings = report.configSnapshot.discoveryWarnings as string[];
+    expect(warnings.filter((w) => w === 'deprecated_category:ai-search')).toHaveLength(1);
+  });
+
   it('an unknown --only token is a loud ConfigError listing valid tokens', async () => {
     await expect(audit({}, { only: ['snake-oil'] })).rejects.toThrow(/snake-oil/);
-    await expect(audit({}, { only: ['snake-oil'] })).rejects.toThrow(/ai-search/); // valid tokens listed
+    await expect(audit({}, { only: ['snake-oil'] })).rejects.toThrow(/agents/); // valid tokens listed
+    await expect(audit({}, { only: ['snake-oil'] })).rejects.toThrow(/ai-search/); // incl. the deprecated alias
+  });
+});
+
+describe('#60 report blocks (gate/agents/provenance)', () => {
+  it('gate block ignores llms-txt by default, nothing on opt-in or severity override', async () => {
+    const report = await audit({});
+    expect(report.gate).toEqual({ ignoredRuleIds: ['llms-txt'], includeDraftSpecs: false });
+    const optedIn = await audit({}, { gate: { includeDraftSpecs: true } });
+    expect(optedIn.gate).toEqual({ ignoredRuleIds: [], includeDraftSpecs: true });
+    const overridden = await audit({}, { severityOverrides: { 'llms-txt': 'warning' } });
+    expect(overridden.gate).toEqual({ ignoredRuleIds: [], includeDraftSpecs: false });
+  });
+
+  it('agents.groups counts passed/total/findings over the agent rules that ran', async () => {
+    const report = await audit({}, { only: ['agents'] });
+    expect(report.agents?.groups.access.total).toBe(2);
+    expect(report.agents?.groups.understanding.total).toBe(1);
+    expect(report.agents?.groups.action).toEqual({ passed: 0, total: 0, findings: 0 });
+    expect(report.agents?.groups.commerce).toEqual({ passed: 0, total: 0, findings: 0 });
+    for (const g of Object.values(report.agents?.groups ?? {})) {
+      expect(g.passed).toBeLessThanOrEqual(g.total);
+    }
+    // info-only agent findings never fail a group, but they count as findings.
+    expect(report.agents?.groups.understanding.passed).toBe(1);
+    expect(report.agents?.groups.understanding.findings).toBeGreaterThan(0);
+    const none = await audit({}, { only: ['title-missing'] });
+    for (const g of Object.values(none.agents?.groups ?? {})) {
+      expect(g).toEqual({ passed: 0, total: 0, findings: 0 });
+    }
+  });
+
+  it('agents.coverage snapshots the data file (1/7 lighthouse, 1/15 cloudflare)', async () => {
+    const report = await audit({});
+    expect(report.agents?.coverage.lighthouse).toHaveLength(7);
+    expect(report.agents?.coverage.cloudflare).toHaveLength(15);
+    expect(report.agents?.coverage.lighthouse.filter((e) => e.status === 'covered')).toEqual([
+      { check: 'llms-txt', status: 'covered', coveredBy: 'llms-txt' },
+    ]);
+    expect(report.agents?.coverage.cloudflare.filter((e) => e.status === 'covered')).toEqual([
+      { check: 'AI bot rules in robots.txt', status: 'covered', coveredBy: 'ai-crawler-access' },
+    ]);
+  });
+
+  it('a rule that errored counts in total but never passes its group', async () => {
+    const throwing: AuditRule = {
+      id: 'throwing-agent-plugin',
+      severity: 'warning',
+      categories: ['custom'],
+      agentGroup: 'action',
+      check() {
+        throw new Error('agent rule blew up');
+      },
+    };
+    const report = await audit({}, { extraRules: [throwing] });
+    expect(report.summary.ruleErrors).toEqual({ 'throwing-agent-plugin': 1 });
+    expect(report.agents?.groups.action).toEqual({ passed: 0, total: 1, findings: 0 });
+  });
+
+  it('provenance.vendoredData structures the legacy warning strings', async () => {
+    const report = await audit({});
+    expect(report.provenance?.vendoredData).toEqual([
+      { name: 'ai-user-agents', version: '1', asOf: AI_USER_AGENTS.asOf, source: expect.any(String) },
+      { name: 'schema-required-props', version: expect.any(String), asOf: expect.any(String), source: expect.any(String) },
+    ]);
+    // legacy warnings retained beside the block.
+    const warnings = report.configSnapshot.discoveryWarnings as string[];
+    expect(warnings.some((w) => w.startsWith('ai_user_agents_'))).toBe(true);
+    expect(warnings.some((w) => w.startsWith('schema_required_props_version'))).toBe(true);
+    // --only runs carry only the provenance of rules that ran.
+    const filtered = await audit({}, { only: ['title-missing'] });
+    expect(filtered.provenance?.vendoredData).toEqual([]);
   });
 });
 

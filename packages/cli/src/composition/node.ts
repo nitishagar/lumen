@@ -71,7 +71,13 @@ export const nodeComposition = (config: ResolvedConfig, scope?: RunnerScope): Co
           loopback: scope?.privateScope?.loopback ?? false,
           allowHosts: [...configHosts, ...(scope?.privateScope?.allowHosts ?? [])],
         };
-  const effectiveScope: RunnerScope = { privateScope: mergedPrivateScope, canonicalOrigin: scope?.canonicalOrigin };
+  // #60: forward `only` (dropping it silently ignored `--only` on the real CLI
+  // path). Keep this in sync with RunnerScope — new scope fields need forwarding here too.
+  const effectiveScope: RunnerScope = {
+    privateScope: mergedPrivateScope,
+    canonicalOrigin: scope?.canonicalOrigin,
+    ...(scope?.only === undefined ? {} : { only: scope.only }),
+  };
   const registry = createProviderRegistry(config.providers, config.byok, availableProviders(config));
   const keyword = registry.keywords();
   const serp = registry.serp();

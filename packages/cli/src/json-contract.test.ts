@@ -48,4 +48,21 @@ describe('--json single-document contract via the real bin (E2)', () => {
     expect(bad.stdout).toBe('');
     expect(bad.stderr).toContain('internal error');
   });
+
+  it('#60: rules carry agent metadata (agentGroup/specs/gateDefault); gate key resolves', async () => {
+    const r = await spawnCli(['config', 'show', '--json', '--config', join(dir, 'lumen.config.json')]);
+    expect(r.code).toBe(0);
+    const doc = JSON.parse(r.stdout) as {
+      gate: { includeDraftSpecs: boolean };
+      rules: { id: string; agentGroup?: string; specs?: { maturity: string }[]; gateDefault?: boolean }[];
+    };
+    expect(doc.gate).toEqual({ includeDraftSpecs: false });
+    const byId = new Map(doc.rules.map((m) => [m.id, m]));
+    expect(byId.get('llms-txt')?.agentGroup).toBe('understanding');
+    expect(byId.get('llms-txt')?.gateDefault).toBe(false);
+    expect(byId.get('llms-txt')?.specs?.[0]?.maturity).toBe('proposal');
+    expect(byId.get('ai-crawler-access')?.agentGroup).toBe('access');
+    expect(byId.get('ai-crawler-access')?.gateDefault).toBe(true);
+    expect(byId.get('title-missing')?.agentGroup).toBeUndefined();
+  });
 });

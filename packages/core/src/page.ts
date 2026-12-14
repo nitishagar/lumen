@@ -9,6 +9,7 @@
  */
 import type { CheerioAPI } from 'cheerio'; // type-only import (BA-12): no cheerio in core's runtime graph
 import type { Metric } from './provenance.js';
+import type { AgentGroup } from './rules.js';
 import type { Severity } from './severity.js';
 
 /** `PageContext{url, status, headers, dom (cheerio load), bytes, timingMs, robotsAllowed}` */
@@ -93,7 +94,7 @@ export interface SiteAuditReportSummary {
   ruleErrors?: Record<string, number>;
 }
 
-/** `SiteAuditReport{id, startedAt, completedAt, pages, summary, incomplete, configSnapshot}` + additive `stopReason?`. */
+/** `SiteAuditReport{id, startedAt, completedAt, pages, summary, incomplete, configSnapshot}` + additive extras. */
 export interface SiteAuditReport {
   id: string;
   /** ISO-8601. */
@@ -107,4 +108,56 @@ export interface SiteAuditReport {
   configSnapshot: Record<string, unknown>;
   /** `'completed' | 'aborted' | 'time_budget' | 'page_budget'` — declared by audit, `string` here (A12). */
   stopReason?: string;
+  /** #60 CI-gate block — which rules' findings never fail; absent on pre-#60 reports (= nothing ignored). */
+  gate?: ReportGate;
+  /** #60 agent-readiness block (groups + external coverage); absent on pre-#60 reports. */
+  agents?: ReportAgents;
+  /** #60 structured provenance for vendored data files; legacy warning strings retained one release. */
+  provenance?: ReportProvenance;
+}
+
+/** CI-gate block: findings from `ignoredRuleIds` inform but never fail (#60). */
+export interface ReportGate {
+  ignoredRuleIds: string[];
+  includeDraftSpecs: boolean;
+}
+
+/** Passed/total/findings over the agent rules that ran in one group (#60). */
+export interface AgentGroupCounts {
+  passed: number;
+  total: number;
+  findings: number;
+}
+
+/** Agent-readiness block: per-group counts + external-rubric coverage snapshot (#60). */
+export interface ReportAgents {
+  groups: Record<AgentGroup, AgentGroupCounts>;
+  coverage: ReportCoverage;
+}
+
+/** One vendored data file's provenance (#60 I5). */
+export interface VendoredDataProvenance {
+  name: string;
+  version: string;
+  asOf: string;
+  source: string;
+}
+
+/** Structured provenance for vendored data files (#60 I5). */
+export interface ReportProvenance {
+  vendoredData: VendoredDataProvenance[];
+}
+
+/** One external rubric check's lumen coverage (#60 I7). */
+export interface ReportCoverageEntry {
+  check: string;
+  status: 'covered' | 'not yet';
+  coveredBy?: string;
+  note?: string;
+}
+
+/** External-rubric coverage snapshot (#60 I7). */
+export interface ReportCoverage {
+  lighthouse: ReportCoverageEntry[];
+  cloudflare: ReportCoverageEntry[];
 }

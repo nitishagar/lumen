@@ -82,7 +82,8 @@ const typedError = (e: unknown): CallToolResult =>
 const AUDIT_DESC =
   'Bounded site SEO audit: crawls up to maxPages (default from server config, cap 10000), ' +
   'returns severity counts (error|warning|info), top issues, and passesThreshold for the ' +
-  'failThreshold gate (default error; off disables; an incomplete report never passes).';
+  'failThreshold gate (default error; off disables; an incomplete report never passes; ' +
+  'draft-spec rules listed in ignoredRuleIds inform but never fail).';
 const PAGE_REPORT_DESC =
   'Page report for one URL: PageSpeed Insights lab data, CrUX field data (when includeCrux), ' +
   'and local page meta when available. Provenance on every metric; unavailable sections say why.';
@@ -490,7 +491,7 @@ export const buildMcpServer = (deps: McpDeps): McpServer => {
   server.registerResource(
     'rules',
     'lumen://rules',
-    { description: 'The lumen rule catalog: ids, severities, fixHints, helpUrl anchors.' },
+    { description: 'The lumen rule catalog: ids, severities, fixHints, helpUrl anchors, and agent metadata (group, specs, gateDefault) on agent rules.' },
     async (uri) => ({
       contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(RULES_CATALOG) }],
     }),
@@ -574,7 +575,10 @@ const auditPayload = (
   responseFormat: 'concise' | 'detailed',
 ): Record<string, unknown> => {
   const issues = report.pages.flatMap((p) => p.issues);
-  const passes = !report.incomplete && countAtOrAbove(issues, failThreshold) === 0;
+  // #60: ignored (draft-spec) findings inform but never fail the threshold check.
+  const ignoredRuleIds = report.gate?.ignoredRuleIds ?? [];
+  const gatedIssues = issues.filter((i) => !ignoredRuleIds.includes(i.ruleId));
+  const passes = !report.incomplete && countAtOrAbove(gatedIssues, failThreshold) === 0;
   // E1.2 FR-2 (decision D2): topRules — the ranked by-rule groups — REPLACE
   // topIssues in BOTH formats; the concise payload stays small by construction
   // (≤10 groups × bounded fields, ≤4 KB observed by the concise-size eval).
@@ -595,9 +599,10 @@ const auditPayload = (
     incomplete: report.incomplete,
     failThreshold,
   };
-  if (responseFormat === 'concise') return base;
+  if (responseFormat === 'concise') return base; // concise key set is oracle-locked: no gate block inside
   return {
     ...base,
+    ignoredRuleIds,
     stopReason: report.stopReason,
     startedAt: report.startedAt,
     completedAt: report.completedAt,

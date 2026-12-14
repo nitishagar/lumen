@@ -11,7 +11,7 @@
 import { countIssuesAtOrAbove, createPrivateScopePolicy, EXIT, FAIL_THRESHOLDS, MAX_PAGES_CEILING } from '@lumen-seo/core';
 import type { FailThreshold, SiteAuditReport, SsrfPolicy } from '@lumen-seo/core';
 import type { BaselineDiff, BaselineFile } from '@lumen-seo/audit';
-import { buildBaseline, diffAgainstBaseline } from '@lumen-seo/audit';
+import { buildBaseline, DEPRECATED_CATEGORY_ALIASES, diffAgainstBaseline } from '@lumen-seo/audit';
 import { readBaseline, writeBaselineAtomic } from '../baseline.js';
 import { createGscProvider } from '@lumen-seo/providers/node';
 import { GSC_PACING } from '@lumen-seo/providers/node';
@@ -55,6 +55,11 @@ export const execute = async (ctx: CliContext, deps?: CommandDeps): Promise<numb
           ...(onlyFlag === undefined || onlyFlag.length === 0 ? {} : { only: onlyFlag }),
         }
       : undefined;
+  // #60: deprecated `--only` category aliases print a stderr note (stdout contracts unaffected).
+  for (const token of onlyFlag ?? []) {
+    const canonical = DEPRECATED_CATEGORY_ALIASES[token];
+    if (canonical !== undefined) ctx.io.err(`note: --only category "${token}" is deprecated, use "${canonical}" instead\n`);
+  }
   const d = deps ?? (await buildDeps(ctx.configPathFlag, scope));
   // E1.1 admission: with a launch-time scope, a private host is admitted ONLY
   // at its own (the seed's) origin; without one the guard is unchanged.
@@ -119,7 +124,10 @@ export const execute = async (ctx: CliContext, deps?: CommandDeps): Promise<numb
   // E1.3 FR-1 + M4 decision: with a baseline, the threshold applies to NEW
   // issues only (a new warning does NOT gate at the default error threshold —
   // the exit-code contract is unchanged); incomplete still fails the gate.
-  const gateIssues = baselineDiff?.newIssues ?? issues;
+  // #60: findings from ignored (draft-spec) rules inform but never fail the gate.
+  // Pre-#60 reports without a gate block behave exactly as before.
+  const ignoredRuleIds = new Set(report.gate?.ignoredRuleIds ?? []);
+  const gateIssues = (baselineDiff?.newIssues ?? issues).filter((i) => !ignoredRuleIds.has(i.ruleId));
   const gateFailed = report.incomplete || countIssuesAtOrAbove(gateIssues, threshold) > 0; // 'off' never counts
   const cancelled = ctx.signal.aborted || report.stopReason === 'aborted';
 
@@ -290,6 +298,16 @@ export const humanSummary = (report: SiteAuditReport, threshold: FailThreshold, 
     `  issues: ${c.error} error / ${c.warning} warning / ${c.info} info`,
     `  failThreshold: ${threshold}${report.incomplete ? '  (report incomplete — gate fails, E1)' : ''}`,
   ];
+  const ignored = report.gate?.ignoredRuleIds ?? [];
+  if (ignored.length > 0) lines.push(`  gate: ${ignored.length} draft-spec rule(s) ignored (never fail): ${ignored.join(', ')}`);
+  // #60 I8: one agent-readiness line per audit (`–` marks groups with no rules run).
+  if (report.agents !== undefined) {
+    const cell = (group: 'access' | 'understanding' | 'action' | 'commerce', label: string): string => {
+      const g = report.agents?.groups[group];
+      return `${label} ${g === undefined || g.total === 0 ? '–' : `${g.passed}/${g.total}`}`;
+    };
+    lines.push(`  Agents  ${cell('access', 'Access')}  ${cell('understanding', 'Understanding')}  ${cell('action', 'Action')}  ${cell('commerce', 'Commerce')}`);
+  }
   if (o.gscNote === true) lines.push('  traffic: annotated with GSC clicks/impressions (28d)');
   const groups = report.summary.byRule ?? [];
   for (const g of groups) {

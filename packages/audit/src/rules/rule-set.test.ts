@@ -4,7 +4,7 @@ import type { AuditRule } from '@lumen-seo/core';
 import { resolveAuditConfig, EVIDENCE_CAP } from '../config.js';
 import { runSiteAudit } from '../run.js';
 import type { RuleContext } from '../types.js';
-import { BUILT_IN_RULE_IDS, builtInRuleMetadata, createRuleSet } from './rule-set.js';
+import { BUILT_IN_RULE_IDS, BUILT_IN_RULES, builtInRuleMetadata, computeIgnoredRuleIds, createRuleSet } from './rule-set.js';
 import { FakeFetcher } from '../testing/fake-fetcher.js';
 import type { FakeRoute } from '../testing/fake-fetcher.js';
 import { makeTestDeps } from '../testing/deps.js';
@@ -183,6 +183,110 @@ describe('rule-set configuration (I2)', () => {
     );
     const issue = report.pages[0]?.issues.find((i) => i.ruleId === 'ctx-probe');
     expect(issue?.severity).toBe('error');
+  });
+
+  it('#60: registry categories match the rule objects categories for every built-in', () => {
+    const rs = createRuleSet(resolveAuditConfig({}));
+    const objects = new Map<string, { categories: readonly string[]; gateDefault?: boolean }>([
+      ...rs.pageRules.map((r) => [r.id, r] as const),
+      ...rs.crawlRules.map((r) => [r.id, r] as const),
+      ...rs.siteRules.map((r) => [r.id, r] as const),
+    ]);
+    expect(objects.size).toBe(BUILT_IN_RULES.length);
+    for (const spec of BUILT_IN_RULES) {
+      const obj = objects.get(spec.id);
+      expect([...(obj?.categories ?? [])].sort(), `${spec.id} categories`).toEqual([...spec.categories].sort());
+      // gateDefault agrees (absent = true on both sides).
+      expect(obj?.gateDefault ?? true, `${spec.id} gateDefault`).toBe(spec.gateDefault ?? true);
+    }
+  });
+
+  it('#60: computeIgnoredRuleIds lists gateDefault:false actives, [] on opt-in', () => {
+    const rs = createRuleSet(resolveAuditConfig({}));
+    const rules = [...rs.pageRules, ...rs.crawlRules, ...rs.siteRules];
+    expect(computeIgnoredRuleIds(rules, false)).toEqual(['llms-txt']);
+    expect(computeIgnoredRuleIds(rules, true)).toEqual([]);
+    // --only runs still ignore the draft rule when it is active...
+    const agents = createRuleSet(resolveAuditConfig({ only: ['agents'] }));
+    expect(computeIgnoredRuleIds([...agents.pageRules, ...agents.crawlRules, ...agents.siteRules], false)).toEqual(['llms-txt']);
+    // ...but not when it is filtered out.
+    const one = createRuleSet(resolveAuditConfig({ only: ['title-missing'] }));
+    expect(computeIgnoredRuleIds([...one.pageRules, ...one.crawlRules, ...one.siteRules], false)).toEqual([]);
+    // plugins opt out via the SPI field; metadata-less plugins gate normally.
+    const draftPlugin: AuditRule = { id: 'draft-plugin', severity: 'warning', categories: ['custom'], gateDefault: false, check: () => [] };
+    const plainPlugin: AuditRule = { id: 'plain-plugin', severity: 'warning', categories: ['custom'], check: () => [] };
+    const withPlugins = createRuleSet(resolveAuditConfig({ extraRules: [draftPlugin, plainPlugin] }));
+    expect(computeIgnoredRuleIds([...withPlugins.pageRules, ...withPlugins.crawlRules, ...withPlugins.siteRules], false)).toEqual([
+      'draft-plugin',
+      'llms-txt',
+    ]);
+    // a severity override opts a draft rule back into gating.
+    expect(computeIgnoredRuleIds(rules, false, ['llms-txt'])).toEqual([]);
+    expect(computeIgnoredRuleIds(rules, false, ['title-missing'])).toEqual(['llms-txt']);
+  });
+
+  it('#60: --only agents runs exactly the three agent rules', () => {
+    const rs = createRuleSet(resolveAuditConfig({ only: ['agents'] }));
+    const ids = [...rs.pageRules, ...rs.crawlRules, ...rs.siteRules].map((r) => r.id).sort();
+    expect(ids).toEqual(['ai-crawler-access', 'content-in-raw-html', 'llms-txt']);
+    expect(rs.deprecatedCategoryUses).toEqual([]);
+  });
+
+  it('#60: --only ai-search runs the same three rules and records the alias use', () => {
+    const rs = createRuleSet(resolveAuditConfig({ only: ['ai-search'] }));
+    const ids = [...rs.pageRules, ...rs.crawlRules, ...rs.siteRules].map((r) => r.id).sort();
+    expect(ids).toEqual(['ai-crawler-access', 'content-in-raw-html', 'llms-txt']);
+    expect(rs.deprecatedCategoryUses).toEqual(['ai-search']);
+  });
+
+  it('#60: unknown --only token error lists agents and the ai-search alias', () => {
+    const resolved = resolveAuditConfig({ only: ['snake-oil'] });
+    try {
+      createRuleSet(resolved);
+      expect.unreachable('should throw ConfigError');
+    } catch (e) {
+      const message = (e as ConfigError).details.map((d) => d.message).join('; ');
+      expect(message).toContain('snake-oil');
+      expect(message).toContain('agents');
+      expect(message).toContain('ai-search');
+    }
+  });
+
+  it('#60: every agent rule declares ≥1 spec with maturity + URL', () => {
+    const meta = builtInRuleMetadata();
+    const agents = meta.filter((m) => m.categories.includes('agents'));
+    expect(agents.map((m) => m.id).sort()).toEqual(['ai-crawler-access', 'content-in-raw-html', 'llms-txt']);
+    for (const m of agents) {
+      expect(m.specs?.length ?? 0, m.id).toBeGreaterThanOrEqual(1);
+      for (const s of m.specs ?? []) {
+        expect(s.url.startsWith('https://'), `${m.id} spec url`).toBe(true);
+        expect(s.maturity, `${m.id} spec maturity`).toMatch(/^(rfc|w3c-rec|w3c-cg-draft|ietf-draft|vendor-convention|proposal|non-standard)$/);
+      }
+      expect(m.agentGroup, m.id).toBeDefined();
+      expect(m.gateDefault, m.id).toBeDefined();
+    }
+  });
+
+  it('#60: a plugin rule without metadata loads; one declaring ai-search matches the alias', () => {
+    const plain: AuditRule = {
+      id: 'plain-plugin',
+      severity: 'info',
+      categories: ['custom'],
+      check: () => [],
+    };
+    const legacy: AuditRule = {
+      id: 'legacy-plugin',
+      severity: 'info',
+      categories: ['ai-search'],
+      check: () => [],
+    };
+    const all = createRuleSet(resolveAuditConfig({ extraRules: [plain, legacy] }));
+    expect(all.pageRules.some((r) => r.id === 'plain-plugin')).toBe(true);
+    const agents = createRuleSet(resolveAuditConfig({ only: ['agents'], extraRules: [plain, legacy] }));
+    expect(agents.pageRules.some((r) => r.id === 'plain-plugin')).toBe(false);
+    expect(agents.pageRules.some((r) => r.id === 'legacy-plugin')).toBe(true);
+    const alias = createRuleSet(resolveAuditConfig({ only: ['ai-search'], extraRules: [plain, legacy] }));
+    expect(alias.pageRules.some((r) => r.id === 'legacy-plugin')).toBe(true);
   });
 
   it('rules: crawl-rule issues land on owning pages with url set', async () => {

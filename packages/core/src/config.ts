@@ -44,6 +44,7 @@ export const VALID_TOP_LEVEL_KEYS = [
   'byok',
   'plugins',
   'history',
+  'gate',
 ] as const;
 
 export type TopLevelKey = (typeof VALID_TOP_LEVEL_KEYS)[number];
@@ -67,6 +68,10 @@ const HISTORY_KEYS = ['maxGenerations'] as const;
 
 type HistoryKey = (typeof HISTORY_KEYS)[number];
 
+const GATE_KEYS = ['includeDraftSpecs'] as const;
+
+type GateKey = (typeof GATE_KEYS)[number];
+
 export interface ResolvedConfig {
   readonly providers: Readonly<Partial<Record<ProviderBoundary, string>>>;
   readonly severityOverrides: Readonly<Record<string, Severity>>;
@@ -76,6 +81,8 @@ export interface ResolvedConfig {
   readonly plugins: readonly string[];
   /** E2.3: local history retention. */
   readonly history: { maxGenerations: number };
+  /** #60: CI-gate options — draft-spec findings never fail unless opted in. */
+  readonly gate: { includeDraftSpecs: boolean };
 }
 
 /** Returns the file's text, or `null` when the file does not exist. */
@@ -99,6 +106,7 @@ export const DEFAULT_CONFIG: ResolvedConfig = deepFreeze({
   byok: {},
   plugins: [],
   history: { maxGenerations: 2 }, // current + one rotated (R9)
+  gate: { includeDraftSpecs: false }, // #60: draft-spec findings inform but never fail by default
 });
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
@@ -145,6 +153,7 @@ const resolveConfig = (root: Record<string, unknown>): ResolvedConfig => {
   let failThreshold: FailThreshold = 'error';
   const byok: Record<string, string> = {};
   const history: { maxGenerations: number } = { ...DEFAULT_CONFIG.history };
+  const gate: { includeDraftSpecs: boolean } = { ...DEFAULT_CONFIG.gate };
   const plugins: string[] = [];
 
   for (const [key, value] of Object.entries(root)) {
@@ -275,6 +284,24 @@ const resolveConfig = (root: Record<string, unknown>): ResolvedConfig => {
         }
         break;
       }
+      case 'gate': {
+        if (!expectObject(details, 'gate', value, 'CI-gate options')) break;
+        for (const [k, b] of Object.entries(value)) {
+          if (!(GATE_KEYS as readonly string[]).includes(k)) {
+            details.push({
+              path: `gate.${k}`,
+              message: `unknown key. Valid keys under "gate": ${GATE_KEYS.join(', ')}`,
+            });
+            continue;
+          }
+          if (typeof b !== 'boolean') {
+            details.push({ path: `gate.${k}`, message: 'must be a boolean' });
+          } else {
+            gate[k as GateKey] = b;
+          }
+        }
+        break;
+      }
       case 'plugins': {
         if (!Array.isArray(value)) {
           details.push({ path: 'plugins', message: 'must be an array of local module paths' });
@@ -301,5 +328,5 @@ const resolveConfig = (root: Record<string, unknown>): ResolvedConfig => {
 
   if (details.length > 0) throw new ConfigError(details);
 
-  return deepFreeze({ providers, severityOverrides, crawl, failThreshold, byok, plugins, history });
+  return deepFreeze({ providers, severityOverrides, crawl, failThreshold, byok, plugins, history, gate });
 };

@@ -4,7 +4,7 @@
  * `$GITHUB_STEP_SUMMARY`.
  */
 import type { BaselineDiff } from '@lumen-seo/audit';
-import { isAiCrawlerMatrixDetails } from '@lumen-seo/audit';
+import { builtInRuleMetadata, isAiCrawlerMatrixDetails } from '@lumen-seo/audit';
 import type { SiteAuditReport } from '@lumen-seo/core';
 
 export interface MarkdownOptions {
@@ -46,6 +46,21 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
       const fix = (g.fixHint ?? 'no fix hint provided').replace(/\|/g, '\\|');
       const rule = g.helpUrl !== undefined ? `[\`${g.ruleId}\`](${g.helpUrl})` : `\`${g.ruleId}\``;
       lines.push(`| ${g.severity} | ${rule} | ${g.affectedPages} | ${fix} |`);
+    }
+  }
+  // #60 I8: agent groups with spec maturity (older reports without agents render as before).
+  if (report.agents !== undefined) {
+    const meta = builtInRuleMetadata();
+    lines.push('', '### Agents', '', '| Group | Passed | Specs |', '|---|---|---|');
+    for (const group of ['access', 'understanding', 'action', 'commerce'] as const) {
+      const g = report.agents.groups[group];
+      const specs = meta
+        .filter((m) => m.agentGroup === group)
+        .flatMap((m) => m.specs ?? [])
+        .map((s) => `${s.name} [${s.maturity}]`)
+        .join(', ');
+      const cell = (s: string): string => s.replace(/\|/g, '\\|');
+      lines.push(`| ${group} | ${g.total === 0 ? '–' : `${g.passed}/${g.total}`} | ${cell(specs === '' ? '–' : specs)} |`);
     }
   }
   // #55 R4: the full ai-crawler matrix (one row per data-file token) when the

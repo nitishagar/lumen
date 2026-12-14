@@ -99,6 +99,8 @@ export interface SiteRule {
   readonly id: string;
   readonly severity: Severity;
   readonly categories: readonly string[];
+  /** Whether findings gate CI by default (absent = true; #60). */
+  readonly gateDefault?: boolean;
   /** Each issue MUST carry `url` = the seed page (FR-3 scoring attribution). */
   checkSite(ctx: SiteContext): Issue[];
 }
@@ -159,6 +161,8 @@ export interface CrawlRule {
   readonly id: string;
   readonly severity: Severity;
   readonly categories: readonly string[];
+  /** Whether findings gate CI by default (absent = true; #60). */
+  readonly gateDefault?: boolean;
   /** Returns issues across pages; each issue MUST carry `url` (the owning page). */
   checkCrawl(index: CrawlIndex, o: RuleContext): Issue[];
 }
@@ -230,6 +234,8 @@ export interface AuditConfig {
   maxBodyBytes?: number;
   /** Additional plugin rules (e.g. from core's `loadPluginRules`) merged after the built-ins. */
   extraRules?: readonly AuditRule[];
+  /** #60 CI-gate options (default: draft-spec findings inform but never fail). */
+  gate?: { includeDraftSpecs?: boolean };
 }
 
 export interface ResolvedAuditConfig {
@@ -242,6 +248,7 @@ export interface ResolvedAuditConfig {
   thresholds: ResolvedThresholds;
   maxBodyBytes: number;
   extraRules: readonly AuditRule[];
+  gate: { includeDraftSpecs: boolean };
 }
 
 /** robots.txt could not be fetched conservatively — refuse to crawl (A2, zero page fetches). */

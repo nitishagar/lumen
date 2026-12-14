@@ -30,6 +30,26 @@ describe('RULES_CATALOG parity (worker-safe literal vs the real registry)', () =
     }
   });
 
+  it('#60: agent metadata (agentGroup/specs/gateDefault) matches builtInRuleMetadata exactly', () => {
+    const meta = builtInRuleMetadata();
+    const agentIds = new Set(['ai-crawler-access', 'llms-txt', 'content-in-raw-html']);
+    for (const r of RULES_CATALOG) {
+      const m = meta.find((x) => x.id === r.id);
+      expect(r.agentGroup, r.id).toEqual(m?.agentGroup);
+      expect(r.specs, r.id).toEqual(m?.specs);
+      expect(r.gateDefault, r.id).toEqual(m?.gateDefault);
+      if (agentIds.has(r.id)) {
+        expect(r.agentGroup, r.id).toBeDefined();
+        expect(r.specs?.length ?? 0, r.id).toBeGreaterThanOrEqual(1);
+        expect(r.gateDefault, r.id).toBeDefined();
+      } else {
+        expect(r.agentGroup, r.id).toBeUndefined();
+        expect(r.specs, r.id).toBeUndefined();
+        expect(r.gateDefault, r.id).toBeUndefined();
+      }
+    }
+  });
+
   it('fixHints match what the rules ACTUALLY emit (instantiated over violating pages)', async () => {
     // Reuse the fixhint-gate battery approach: run every page rule over a
     // violating page set; every emitted issue's fixHint must equal the

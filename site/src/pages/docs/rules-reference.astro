@@ -44,9 +44,9 @@ const rules: readonly Rule[] = [
   { id: 'security-headers', severity: 'info', categories: ['technical', 'integrity'], fires: 'on https: HSTS, X-Content-Type-Options, or CSP missing (presence only — not a security grade)' },
   { id: 'twitter-card-missing', severity: 'info', categories: ['social'], fires: 'twitter:card absent while Open Graph tags are present' },
   { id: 'thin-content', severity: 'info', categories: ['content', 'integrity'], fires: 'visible text below the word threshold (default 200 — the threshold used is in the message)' },
-  { id: 'ai-crawler-access', severity: 'info', categories: ['ai-search'], fires: 'always (site rule) — reports the robots.txt matrix for the versioned AI user-agent data file (34 tokens + the __usage_ai-training preference signal); full matrix in structured evidence, rendered as a table; never recommends a training policy' },
-  { id: 'llms-txt', severity: 'info', categories: ['ai-search'], fires: 'always (site rule) — checks /llms.txt presence and llmstxt.org shape (a proposal with unproven impact)' },
-  { id: 'content-in-raw-html', severity: 'warning', categories: ['ai-search'], fires: 'SPA-shell signature with few visible words in the server HTML (HEURISTIC — primary content probably needs JavaScript)' },
+  { id: 'ai-crawler-access', severity: 'info', categories: ['agents'], fires: 'always (site rule) — reports the robots.txt matrix for the versioned AI user-agent data file (34 tokens + the __usage_ai-training preference signal); full matrix in structured evidence, rendered as a table; never recommends a training policy' },
+  { id: 'llms-txt', severity: 'info', categories: ['agents'], fires: 'always (site rule) — checks /llms.txt presence and llmstxt.org shape (a proposal with unproven impact)' },
+  { id: 'content-in-raw-html', severity: 'warning', categories: ['agents'], fires: 'SPA-shell signature with few visible words in the server HTML (HEURISTIC — primary content probably needs JavaScript)' },
 ];
 
 const sevBadge: Record<Rule['severity'], string> = {
@@ -132,17 +132,18 @@ const incompleteExample = `{
     </tbody>
   </table>
 
-  <h2 id="ai-search">What lumen does and doesn't claim about AI search</h2>
+  <h2 id="agents">What lumen does and doesn't claim about AI search</h2>
   <p>
-    The <code>ai-search</code> rules report <strong>facts</strong>: which AI
-    crawlers your robots.txt allows (from a vendored, dated list — the
-    <code>asOf</code> date and source are in the report), whether
+    The <code>agents</code> rules report <strong>facts</strong>: which AI
+    crawlers your robots.txt allows (from a versioned data file — the
+    <code>asOf</code> date and schema version are in the report), whether
     <code>/llms.txt</code> exists in the llmstxt.org shape, and whether your
     server HTML contains the primary content. They do <strong>not</strong>
     claim any ranking effect: llms.txt is an unproven proposal, AI-crawler
     access is your editorial choice, and the JS-content signal is a labeled
     heuristic. lumen never recommends a training policy — blocking or allowing
-    training bots is entirely yours.
+    training bots is entirely yours. (The old <code>ai-search</code> category
+    name still works as a deprecated <code>--only</code> alias for one release.)
   </p>
   <p class="note">
     Length thresholds (title, description) and the latency threshold are

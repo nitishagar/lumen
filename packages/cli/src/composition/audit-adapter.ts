@@ -115,6 +115,7 @@ export const createAuditRunner = (config: ResolvedConfig, scope?: RunnerScope): 
       severityOverrides: { ...config.severityOverrides },
       ...(scope?.canonicalOrigin === undefined ? {} : { canonicalOrigin: scope.canonicalOrigin.href }),
       ...(scope?.only === undefined || scope.only.length === 0 ? {} : { only: scope.only }),
+      gate: { includeDraftSpecs: config.gate.includeDraftSpecs },
       // FR-4 honesty label: blocklisted seed OR the run's policy admits the seed.
       targetScope: seedIsPrivate(input.url) || (policy?.allowHost(input.url) ?? false) ? 'private' : 'public',
     };

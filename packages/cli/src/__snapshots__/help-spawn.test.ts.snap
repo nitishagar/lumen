@@ -50,7 +50,7 @@ Flags:
   --format F         human (default) | json | sarif | md | html (--json = --format json);
                      sarif/md/html: --out writes the rendered artifact, stdout silent when --out given
   --source-map <glob> sarif: best-effort page URL → source file (exactly one match wins; ambiguous stays URL-only)
-  --only <list>     Comma-separated categories or rule ids to run (e.g. ai-search);
+  --only <list>     Comma-separated categories or rule ids to run (e.g. agents);
                      unknown tokens are a config error listing every valid one
   --with-gsc         Annotate rule groups with GSC clicks/impressions (28d) when
                      LUMEN_GSC_CREDENTIALS is set (needs a service-account path)

@@ -17,7 +17,7 @@ inputs:
     description: 'Optional: path to a baseline file — the job gates only on NEW findings.'
     required: false
   fail-threshold:
-    description: 'Lowest severity that fails the job: error | warning | info | off (default error).'
+    description: 'Lowest severity that fails the job: error | warning | info | off (default error). Draft-spec rules (llms-txt) never fail unless gate.includeDraftSpecs is set — they only inform.'
     required: false
     default: 'error'
   max-pages:

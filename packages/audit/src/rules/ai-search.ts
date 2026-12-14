@@ -91,7 +91,8 @@ const blockedSuffix = (blockedNames: readonly string[], maxNames: number): strin
 export const aiCrawlerAccess = (severity: Severity): SiteRule => ({
   id: 'ai-crawler-access',
   severity,
-  categories: ['ai-search'],
+  categories: ['agents'],
+  gateDefault: true, // #60: matches the registry entry (pinned by the consistency test)
   checkSite(ctx): Issue[] {
     const url = ctx.seed.url;
     if (ctx.robots.outcome === 'bypassed') {
@@ -221,7 +222,8 @@ const llmsShapeOk = (body: string): { ok: boolean; problems: string[] } => {
 export const llmsTxt = (severity: Severity): SiteRule => ({
   id: 'llms-txt',
   severity,
-  categories: ['ai-search'],
+  categories: ['agents'],
+  gateDefault: false, // #60: draft-spec rule — findings never gate without gate.includeDraftSpecs
   checkSite(ctx): Issue[] {
     const url = ctx.seed.url;
     if (ctx.llmsTxt.outcome !== 'ok' || ctx.llmsTxt.body === null) {

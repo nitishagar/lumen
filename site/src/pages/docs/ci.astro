@@ -39,6 +39,7 @@ const summary = [
     { id: 'gitlab', label: 'GitLab CI' },
     { id: 'shell', label: 'Any shell' },
     { id: 'exit', label: 'Exit codes' },
+    { id: 'draft-specs', label: 'Draft-spec rules never fail' },
   ]}
 >
   <p>
@@ -153,5 +154,15 @@ const summary = [
     threshold, <code>1</code> findings at/above <code>failThreshold</code> (or
     new findings with <code>--baseline</code>; an incomplete run always gates),
     <code>2</code> usage/config error.
+  </p>
+
+  <h2 id="draft-specs">Draft-spec rules never fail</h2>
+  <p>
+    Rules built on drafts and proposals (see <a href={u('/docs/agent-coverage/#gate')}>the draft-spec gate</a>)
+    report their findings but never fail the gate — an unstable spec must not
+    break your build. The ignored rules are named in the report's
+    <code>gate</code> block and in the human summary, so the exclusion is
+    never silent. To fail on them too, set
+    <code>gate.includeDraftSpecs</code> in <code>lumen.config.json</code>.
   </p>
 </DocsLayout>

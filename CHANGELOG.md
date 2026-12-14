@@ -26,6 +26,26 @@ All notable changes to lumen are documented here. The format follows
   the versioned data file; its `training`/`retrieval` arrays still hold the
   same 10 tokens for one release.
 
+### Added
+
+- **Agent-readiness category (#60)**: the `ai-search` category is now `agents`
+  (the old name still works as a deprecated `--only` alias for one release,
+  with a stderr note and a `deprecated_category:ai-search` report warning).
+  Agent rules declare their group (`access`/`understanding`/`action`/`commerce`),
+  the specs they implement (with maturity), external rubric mappings, and
+  whether they gate CI — visible in `lumen config show` and the MCP rules
+  catalogue. Draft-spec rules (today: `llms-txt`) report findings but never
+  fail CI unless you opt in with `gate.includeDraftSpecs` in
+  `lumen.config.json`; reports carry `gate`/`groups`/`coverage` blocks, and
+  the new docs page covers the Lighthouse/Cloudflare rubrics.
+
+### Fixed
+
+- **`--only` ignored on the real CLI path (#60)**: the Node composition
+  dropped the scope's `only` tokens, so `--only` silently audited everything
+  (even a bogus token reached the network). Unknown tokens now exit 2 before
+  any request, and `--only agents` runs exactly the agent rules.
+
 ## [0.3.0] — 2026-09-30
 
 ### Added

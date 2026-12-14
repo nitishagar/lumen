@@ -13,15 +13,25 @@ export interface RuleCatalogEntry {
   readonly defaultSeverity: 'error' | 'warning' | 'info';
   readonly fixHint: string;
   readonly helpUrl: string;
+  /** #60 agent metadata (present on agent rules; pinned against `builtInRuleMetadata`). */
+  readonly agentGroup?: import('@lumen-seo/core').AgentGroup;
+  readonly specs?: readonly import('@lumen-seo/core').RuleSpecRef[];
+  readonly gateDefault?: boolean;
 }
 
 const RULES_REFERENCE_BASE = 'https://nitishagar.github.io/lumen/docs/rules-reference/';
 
-const entry = (id: string, defaultSeverity: RuleCatalogEntry['defaultSeverity'], fixHint: string): RuleCatalogEntry => ({
+const entry = (
+  id: string,
+  defaultSeverity: RuleCatalogEntry['defaultSeverity'],
+  fixHint: string,
+  agent?: Pick<RuleCatalogEntry, 'agentGroup' | 'specs' | 'gateDefault'>,
+): RuleCatalogEntry => ({
   id,
   defaultSeverity,
   fixHint,
   helpUrl: `${RULES_REFERENCE_BASE}#${id}`,
+  ...(agent === undefined ? {} : agent),
 });
 
 export const RULES_CATALOG: readonly RuleCatalogEntry[] = Object.freeze([
@@ -58,7 +68,22 @@ export const RULES_CATALOG: readonly RuleCatalogEntry[] = Object.freeze([
   entry('security-headers', 'info', 'send the missing header(s) from the server'),
   entry('twitter-card-missing', 'info', 'add <meta name="twitter:card"> alongside the Open Graph tags'),
   entry('thin-content', 'info', 'expand the page to at least'),
-  entry('ai-crawler-access', 'info', 'audit the robots matrix for retrieval bots (training policy is the owner\'s choice)'),
-  entry('llms-txt', 'info', 'optionally publish llms.txt in the llmstxt.org shape (unproven impact — speculative)'),
-  entry('content-in-raw-html', 'warning', 'server-render primary content — most AI crawlers do not execute JavaScript'),
+  entry('ai-crawler-access', 'info', 'audit the robots matrix for retrieval bots (training policy is the owner\'s choice)', {
+    agentGroup: 'access',
+    specs: [
+      { name: 'RFC 9309', url: 'https://www.rfc-editor.org/rfc/rfc9309', version: 'RFC 9309', maturity: 'rfc', asOf: '2026-12-14' },
+      { name: 'draft-kelley-aipref-training-preference-signal', url: 'https://datatracker.ietf.org/doc/draft-kelley-aipref-training-preference-signal/', version: 'draft-01', maturity: 'ietf-draft', asOf: '2026-12-14' },
+    ],
+    gateDefault: true,
+  }),
+  entry('llms-txt', 'info', 'optionally publish llms.txt in the llmstxt.org shape (unproven impact — speculative)', {
+    agentGroup: 'understanding',
+    specs: [{ name: 'llms.txt', url: 'https://llmstxt.org/', version: 'unversioned', maturity: 'proposal', asOf: '2026-12-14' }],
+    gateDefault: false,
+  }),
+  entry('content-in-raw-html', 'warning', 'server-render primary content — most AI crawlers do not execute JavaScript', {
+    agentGroup: 'access',
+    specs: [{ name: 'lumen heuristic: content in raw HTML', url: 'https://nitishagar.github.io/lumen/docs/rules-reference/#content-in-raw-html', version: '0.3.0', maturity: 'non-standard', asOf: '2026-12-14' }],
+    gateDefault: true,
+  }),
 ]);

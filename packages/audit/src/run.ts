@@ -20,7 +20,8 @@ import { crawl } from './crawl/crawler.js';
 import { readBodyCapped } from './crawl/body-reader.js';
 import { normalizeKey } from './crawl/url-normalize.js';
 import type { CrawlGate, CrawledPage } from './crawl/crawler.js';
-import { createRuleSet } from './rules/rule-set.js';
+import { builtInRuleMetadata, createRuleSet } from './rules/rule-set.js';
+import type { AgentRuleRan } from './report/assemble.js';
 import type { LlmsTxtEvidence, RobotsEvidence, RuleContext, SiteContext, SiteRule, SitemapEvidence } from './types.js';
 import { AI_USER_AGENTS } from './data/ai-user-agents.js';
 import { SCHEMA_REQUIRED_PROPS_VERSION } from './rules/integrity.js';
@@ -135,6 +136,10 @@ export const runSiteAudit = async (
       warnings.push('llms_txt_check_aborted');
     }
   }
+  // #60: deprecated `--only` category aliases are recorded in the report.
+  for (const alias of ruleSet.deprecatedCategoryUses) {
+    warnings.push(`deprecated_category:${alias}`);
+  }
   // E1.6 AC: the vendored required-props table version rides in the report.
   if (ruleSet.siteRules.length >= 0 && 'structured-data-required-props' in ruleSet.effectiveSeverity) {
     warnings.push(`schema_required_props_version:${SCHEMA_REQUIRED_PROPS_VERSION}`);
@@ -155,6 +160,19 @@ export const runSiteAudit = async (
   }, ruleErrors, warnings);
   attributeSiteIssues(result.pages, siteIssues, seed, warnings);
 
+  // #60: agent groups come from the registry for built-ins, from the SPI
+  // field for plugins; gate defaults are read off the active rule objects.
+  const builtinGroups = new Map(
+    builtInRuleMetadata()
+      .filter((m) => m.agentGroup !== undefined)
+      .map((m) => [m.id, m.agentGroup] as const),
+  );
+  const activeRules = [...ruleSet.pageRules, ...ruleSet.crawlRules, ...ruleSet.siteRules];
+  const agentRulesRan: AgentRuleRan[] = [];
+  for (const r of activeRules) {
+    const group = builtinGroups.get(r.id) ?? (r as { agentGroup?: AgentRuleRan['group'] }).agentGroup;
+    if (group !== undefined) agentRulesRan.push({ id: r.id, group });
+  }
   return assembleReport(
     result.pages,
     result.stop,
@@ -166,6 +184,8 @@ export const runSiteAudit = async (
     deps,
     warnings,
     ruleSet.effectiveSeverity,
+    agentRulesRan,
+    activeRules,
   );
 };
 

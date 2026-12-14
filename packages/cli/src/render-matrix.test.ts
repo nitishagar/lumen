@@ -86,3 +86,37 @@ describe('ai-crawler matrix rendering (#55 R4/R5)', () => {
     expect(renderHtml(reportWith([plain]))).not.toContain('AI-crawler sources');
   });
 });
+
+describe('agent groups rendering (#60 I8)', () => {
+  const agents = {
+    groups: {
+      access: { passed: 1, total: 2, findings: 3 },
+      understanding: { passed: 1, total: 1, findings: 1 },
+      action: { passed: 0, total: 0, findings: 0 },
+      commerce: { passed: 0, total: 0, findings: 0 },
+    },
+    coverage: { lighthouse: [], cloudflare: [] },
+  };
+
+  it('markdown: Agents table with passed/total and spec maturity labels', () => {
+    const md = renderMarkdown({ ...reportWith([matrixIssue()]), agents });
+    expect(md).toContain('| Group | Passed | Specs |');
+    expect(md).toContain('| access | 1/2 | lumen heuristic: content in raw HTML [non-standard], RFC 9309 [rfc], draft-kelley-aipref-training-preference-signal [ietf-draft] |');
+    expect(md).toContain('| understanding | 1/1 | llms.txt [proposal] |');
+    expect(md).toContain('| action | – | – |');
+  });
+
+  it('html: Agents table with the same rows', () => {
+    const html = renderHtml({ ...reportWith([matrixIssue()]), agents });
+    const section = html.slice(html.indexOf('<h2>Agents</h2>'), html.indexOf('<h2>AI-crawler matrix</h2>'));
+    expect(section).toContain('<th>Group</th><th>Passed</th><th>Specs</th>');
+    expect(section.match(/<tr>/g)).toHaveLength(5); // header + 4 groups
+    expect(section).toContain('<td>access</td><td>1/2</td>');
+    expect(section).toContain('llms.txt [proposal]');
+  });
+
+  it('reports without an agents block render no Agents section', () => {
+    expect(renderMarkdown(reportWith([matrixIssue()]))).not.toContain('### Agents');
+    expect(renderHtml(reportWith([matrixIssue()]))).not.toContain('<h2>Agents</h2>');
+  });
+});

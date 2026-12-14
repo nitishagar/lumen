@@ -31,7 +31,7 @@ const mkIssue = (severity: Issue['severity'], ruleId = `rule/${severity}`): Issu
 
 /** Fully controllable fixture runner (deterministic, zero network). */
 const runnerWith = (
-  o: { issues?: Issue[]; incomplete?: boolean; maxPagesSeen?: number[]; fail?: Error } = {},
+  o: { issues?: Issue[]; incomplete?: boolean; maxPagesSeen?: number[]; fail?: Error; gate?: SiteAuditReport['gate'] } = {},
 ): AuditRunner & { inputs: AuditInput[] } => {
   const inputs: AuditInput[] = [];
   return {
@@ -49,6 +49,7 @@ const runnerWith = (
         incomplete: o.incomplete === true,
         configSnapshot: {},
         stopReason: o.incomplete === true ? 'time_budget' : 'completed',
+        ...(o.gate === undefined ? {} : { gate: o.gate }),
       };
     },
   };
@@ -180,6 +181,97 @@ describe('audit exit-code matrix (E1/R1/R2/R8)', () => {
     const code = await run(['audit', 'https://example.com'], io, withoutRunner);
     expect(code).toBe(2);
     expect(io.stderr.join('')).toContain('no audit engine wired');
+  });
+});
+
+describe('draft-spec gate (#60)', () => {
+  const draftWarning = mkIssue('warning', 'llms-txt');
+
+  it('an ignored-rule finding at the threshold does not fail; the summary names it', async () => {
+    const c = ctx(['https://example.com'], { 'fail-threshold': 'warning' });
+    const code = await audit(
+      c,
+      depsWith(runnerWith({ issues: [draftWarning], gate: { ignoredRuleIds: ['llms-txt'], includeDraftSpecs: false } })),
+    );
+    expect(code).toBe(0);
+    expect(c.io.stdout.join('')).toContain('gate: 1 draft-spec rule(s) ignored (never fail): llms-txt');
+  });
+
+  it('a non-ignored finding still fails alongside an ignored one', async () => {
+    const c = ctx(['https://example.com'], { 'fail-threshold': 'warning' });
+    const code = await audit(
+      c,
+      depsWith(
+        runnerWith({
+          issues: [draftWarning, mkIssue('warning', 'title-length')],
+          gate: { ignoredRuleIds: ['llms-txt'], includeDraftSpecs: false },
+        }),
+      ),
+    );
+    expect(code).toBe(1);
+  });
+
+  it('human summary carries the one-line Agents readout', async () => {
+    const { humanSummary } = await import('./cmd/audit.js');
+    const line = humanSummary(
+      {
+        id: 'x',
+        startedAt: '2026-12-14T00:00:00Z',
+        completedAt: '2026-12-14T00:00:01Z',
+        pages: [],
+        summary: { countsBySeverity: { error: 0, warning: 0, info: 0 }, score: 100, pagesAudited: 0, pagesSkipped: 0 },
+        incomplete: false,
+        configSnapshot: {},
+        agents: {
+          groups: {
+            access: { passed: 2, total: 2, findings: 1 },
+            understanding: { passed: 1, total: 1, findings: 1 },
+            action: { passed: 0, total: 0, findings: 0 },
+            commerce: { passed: 0, total: 0, findings: 0 },
+          },
+          coverage: { lighthouse: [], cloudflare: [] },
+        },
+      },
+      'error',
+    );
+    expect(line).toContain('Agents  Access 2/2  Understanding 1/1  Action –  Commerce –');
+  });
+
+  it('opted-in reports (empty ignored list) gate draft findings normally', async () => {
+    const c = ctx(['https://example.com'], { 'fail-threshold': 'warning' });
+    const code = await audit(
+      c,
+      depsWith(runnerWith({ issues: [draftWarning], gate: { ignoredRuleIds: [], includeDraftSpecs: true } })),
+    );
+    expect(code).toBe(1);
+    expect(c.io.stdout.join('')).not.toContain('draft-spec rule(s) ignored');
+  });
+
+  it('pre-#60 reports without a gate block behave exactly as before', async () => {
+    const c = ctx(['https://example.com'], { 'fail-threshold': 'warning' });
+    expect(await audit(c, depsWith(runnerWith({ issues: [draftWarning] })))).toBe(1);
+  });
+
+  it('baseline mode diffs first, then filters: ignored new findings list but never fail', async () => {
+    const { mkdtempSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { buildBaseline } = await import('@lumen-seo/audit');
+    const dir = mkdtempSync(join(tmpdir(), 'lumen-gate-baseline-'));
+    try {
+      const empty = await runnerWith({}).run({ url: new URL('https://example.com/') });
+      writeFileSync(join(dir, 'bl.json'), JSON.stringify(buildBaseline(empty, 't')));
+      const c = ctx(['https://example.com'], { 'fail-threshold': 'warning', baseline: join(dir, 'bl.json') });
+      const code = await audit(
+        c,
+        depsWith(runnerWith({ issues: [draftWarning], gate: { ignoredRuleIds: ['llms-txt'], includeDraftSpecs: false } })),
+      );
+      expect(code).toBe(0); // new, but ignored by the gate
+      expect(c.io.stdout.join('')).toContain('llms-txt'); // still listed as a new finding
+    } finally {
+      const { rmSync } = await import('node:fs');
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

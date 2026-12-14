@@ -22,13 +22,20 @@ export type {
   SerpResult,
 } from './payloads.js';
 export type {
+  AgentGroupCounts,
   ByRuleGroup,
   Issue,
   IssueEvidence,
   PageContext,
   PageReport,
+  ReportAgents,
+  ReportCoverage,
+  ReportCoverageEntry,
+  ReportGate,
+  ReportProvenance,
   SiteAuditReport,
   SiteAuditReportSummary,
+  VendoredDataProvenance,
 } from './page.js';
 export type { CrawlBudgets } from './budgets.js';
 export { DEFAULT_BUDGETS, MAX_PAGES_CEILING } from './budgets.js';
@@ -53,7 +60,7 @@ export type {
 export { PROVIDER_BOUNDARIES, isProviderBoundary } from './providers.js';
 export type { Metric, Provenance, ProvenanceKind } from './provenance.js';
 export { mkMetric, mkSource, PROVENANCE_KINDS } from './provenance.js';
-export type { AuditRule, RuleOpts } from './rules.js';
+export type { AgentGroup, AuditRule, RuleMaps, RuleOpts, RuleSpecRef, SpecMaturity } from './rules.js';
 export { looksLikeAuditRule } from './rules.js';
 export type { AuditHistoryEntry, HistoryEntry, HistoryKind, HistoryListQuery, HistoryStore, RankHistoryEntry } from './history.js';
 export { isRankEntry } from './history.js';

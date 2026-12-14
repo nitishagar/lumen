@@ -36,6 +36,7 @@ const keys = [
   { key: 'byok', what: 'env-var NAMES for provider keys (values never enter the file)' },
   { key: 'plugins', what: 'local plugin files implementing extra audit rules (Node-only)' },
   { key: 'history', what: 'local history retention: maxGenerations (default 2 — current + one rotated)' },
+  { key: 'gate', what: 'CI-gate options: includeDraftSpecs (default false — draft-spec findings inform but never fail; set true to fail on them too)' },
 ];
 ---
 <DocsLayout

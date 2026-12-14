@@ -207,3 +207,24 @@ describe('crawl.allowPrivateHosts (E1.1)', () => {
     await expect(load('{"crawl":{"allowPrivateHosts":"localhost"}}')).rejects.toThrow(ConfigError);
   });
 });
+
+describe('gate.includeDraftSpecs (#60)', () => {
+  it('defaults to false (draft-spec findings inform but never fail)', async () => {
+    expect((await load(null)).gate).toEqual({ includeDraftSpecs: false });
+    expect((await load('{}')).gate).toEqual({ includeDraftSpecs: false });
+    expect(DEFAULT_CONFIG.gate).toEqual({ includeDraftSpecs: false });
+  });
+
+  it('accepts an explicit boolean opt-in', async () => {
+    expect((await load('{"gate":{"includeDraftSpecs":true}}')).gate).toEqual({ includeDraftSpecs: true });
+    expect((await load('{"gate":{"includeDraftSpecs":false}}')).gate).toEqual({ includeDraftSpecs: false });
+  });
+
+  it('rejects a non-object gate, a non-boolean value, and unknown keys', async () => {
+    await expect(load('{"gate":"yes"}')).rejects.toThrow(/gate.*must be an object/);
+    await expect(load('{"gate":{"includeDraftSpecs":"yes"}}')).rejects.toThrow(/gate\.includeDraftSpecs.*must be a boolean/);
+    const err = await load('{"gate":{"nope":true}}').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as ConfigError).details[0]?.path).toBe('gate.nope');
+  });
+});

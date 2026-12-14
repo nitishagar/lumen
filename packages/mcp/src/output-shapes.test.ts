@@ -74,6 +74,32 @@ describe('concise vs detailed shapes (E8)', () => {
     await client.close();
   });
 
+  it('audit_site: ignored (draft-spec) findings never flip passesThreshold (#60)', async () => {
+    const { fixtureAuditRunner } = await import('./testkit/index.js');
+    const issue = {
+      ruleId: 'llms-txt',
+      severity: 'warning' as const,
+      message: 'llms.txt missing',
+      evidence: {},
+      fixHint: 'optionally publish llms.txt',
+    };
+    const gate = { ignoredRuleIds: ['llms-txt'], includeDraftSpecs: false };
+    const client = await connectClient({ ...fixtureDeps(), auditRunner: fixtureAuditRunner({ issues: [issue], gate }) });
+    const res = await client.callTool({
+      name: 'lumen_audit_site',
+      arguments: { url: 'https://example.com', failThreshold: 'warning' },
+    });
+    const payload = parseToolJson<{ passesThreshold: boolean }>(res as never);
+    expect(payload.passesThreshold).toBe(true); // the only finding is ignored by the gate
+    const detailed = await client.callTool({
+      name: 'lumen_audit_site',
+      arguments: { url: 'https://example.com', failThreshold: 'warning', response_format: 'detailed' },
+    });
+    const full = parseToolJson<{ ignoredRuleIds: string[] }>(detailed as never);
+    expect(full.ignoredRuleIds).toEqual(['llms-txt']); // detailed echoes the ignored ids
+    await client.close();
+  });
+
   it('page_report concise: lab+field with provenance, p75-only CrUX metrics, attribution (I3/I8)', async () => {
     const client = await connectClient(fixtureDeps());
     const res = await client.callTool({

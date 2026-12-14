@@ -5,7 +5,7 @@
  * available ids (mirroring the provider-registry edge).
  */
 import { createRuleRegistry, ConfigError } from '@lumen-seo/core';
-import type { AuditRule, Severity } from '@lumen-seo/core';
+import type { AgentGroup, AuditRule, RuleMaps, RuleSpecRef, Severity } from '@lumen-seo/core';
 import { canonicalPresent, descriptionLength, descriptionMissing, hreflangPresent, robotsNoindex, titleLength, titleMissing } from './meta.js';
 import { h1Missing, h1Multiple, imageAltCoverage, langAttr } from './content.js';
 import { insecureHttp, mixedContent, responseLatency, statusError, viewportMeta } from './technical.js';
@@ -21,13 +21,24 @@ type PageRuleFactory = (severity: Severity, t: ResolvedThresholds, canonicalOrig
 type CrawlRuleFactory = (severity: Severity) => CrawlRule;
 type SiteRuleFactory = (severity: Severity) => SiteRule;
 
-interface BuiltinSpec {
+export interface BuiltinSpec {
   id: string;
   defaultSeverity: Severity;
   categories: readonly string[];
   make: PageRuleFactory | CrawlRuleFactory | SiteRuleFactory;
   kind: 'page' | 'crawl' | 'site';
+  /** Agent group membership (#60; absent = not an agent rule). */
+  agentGroup?: AgentGroup;
+  /** Specs the rule implements (every `agents` built-in declares ≥1). */
+  specs?: readonly RuleSpecRef[];
+  /** External rubric mappings (names match the agent-coverage data file). */
+  maps?: RuleMaps;
+  /** Whether findings gate CI by default (absent = true). */
+  gateDefault?: boolean;
 }
+
+/** Deprecated `--only` category aliases → canonical category (kept one release; #60). */
+export const DEPRECATED_CATEGORY_ALIASES: Readonly<Record<string, string>> = { 'ai-search': 'agents' };
 
 /** The built-ins (plan table + E1.6/E1.7 additions, order preserved). */
 export const BUILT_IN_RULES: readonly BuiltinSpec[] = [
@@ -57,7 +68,16 @@ export const BUILT_IN_RULES: readonly BuiltinSpec[] = [
   { id: 'security-headers', defaultSeverity: 'info', categories: ['technical', 'integrity'], make: (s: Severity) => securityHeaders(s), kind: 'page' },
   { id: 'twitter-card-missing', defaultSeverity: 'info', categories: ['social'], make: (s: Severity) => twitterCardMissing(s), kind: 'page' },
   { id: 'thin-content', defaultSeverity: 'info', categories: ['content', 'integrity'], make: (s: Severity, t) => thinContent(s, t), kind: 'page' },
-  { id: 'content-in-raw-html', defaultSeverity: 'warning', categories: ['ai-search'], make: (s: Severity, t) => contentInRawHtml(s, t), kind: 'page' },
+  {
+    id: 'content-in-raw-html',
+    defaultSeverity: 'warning',
+    categories: ['agents'],
+    make: (s: Severity, t) => contentInRawHtml(s, t),
+    kind: 'page',
+    agentGroup: 'access',
+    specs: [{ name: 'lumen heuristic: content in raw HTML', url: 'https://nitishagar.github.io/lumen/docs/rules-reference/#content-in-raw-html', version: '0.3.0', maturity: 'non-standard', asOf: '2026-12-14' }],
+    gateDefault: true,
+  },
   { id: 'canonical-target-invalid', defaultSeverity: 'error', categories: ['links', 'integrity'], make: (s: Severity) => canonicalTargetInvalid(s), kind: 'crawl' },
   { id: 'sitemap-url-nonindexable', defaultSeverity: 'warning', categories: ['integrity'], make: (s: Severity) => sitemapUrlNonindexable(s), kind: 'crawl' },
   { id: 'hreflang-reciprocity', defaultSeverity: 'warning', categories: ['meta', 'integrity'], make: (s: Severity) => hreflangReciprocity(s), kind: 'crawl' },
@@ -65,8 +85,31 @@ export const BUILT_IN_RULES: readonly BuiltinSpec[] = [
   { id: 'broken-external-link', defaultSeverity: 'warning', categories: ['links', 'integrity'], make: (s: Severity) => brokenExternalLink(s), kind: 'crawl' },
   { id: 'sitemap-invalid', defaultSeverity: 'warning', categories: ['technical', 'integrity'], make: (s: Severity) => sitemapInvalid(s), kind: 'site' },
   { id: 'robots-invalid', defaultSeverity: 'warning', categories: ['technical', 'integrity'], make: (s: Severity) => robotsInvalid(s), kind: 'site' },
-  { id: 'ai-crawler-access', defaultSeverity: 'info', categories: ['ai-search'], make: (s: Severity) => aiCrawlerAccess(s), kind: 'site' },
-  { id: 'llms-txt', defaultSeverity: 'info', categories: ['ai-search'], make: (s: Severity) => llmsTxt(s), kind: 'site' },
+  {
+    id: 'ai-crawler-access',
+    defaultSeverity: 'info',
+    categories: ['agents'],
+    make: (s: Severity) => aiCrawlerAccess(s),
+    kind: 'site',
+    agentGroup: 'access',
+    specs: [
+      { name: 'RFC 9309', url: 'https://www.rfc-editor.org/rfc/rfc9309', version: 'RFC 9309', maturity: 'rfc', asOf: '2026-12-14' },
+      { name: 'draft-kelley-aipref-training-preference-signal', url: 'https://datatracker.ietf.org/doc/draft-kelley-aipref-training-preference-signal/', version: 'draft-01', maturity: 'ietf-draft', asOf: '2026-12-14' },
+    ],
+    maps: { cloudflare: ['AI bot rules in robots.txt'] },
+    gateDefault: true,
+  },
+  {
+    id: 'llms-txt',
+    defaultSeverity: 'info',
+    categories: ['agents'],
+    make: (s: Severity) => llmsTxt(s),
+    kind: 'site',
+    agentGroup: 'understanding',
+    specs: [{ name: 'llms.txt', url: 'https://llmstxt.org/', version: 'unversioned', maturity: 'proposal', asOf: '2026-12-14' }],
+    maps: { lighthouse: ['llms-txt'] },
+    gateDefault: false,
+  },
 ];
 
 export const BUILT_IN_RULE_IDS: readonly string[] = BUILT_IN_RULES.map((r) => r.id);
@@ -77,8 +120,26 @@ export const RULES_REFERENCE_BASE = 'https://nitishagar.github.io/lumen/docs/rul
 export const helpUrlFor = (ruleId: string): string | undefined =>
   BUILT_IN_RULES.some((r) => r.id === ruleId) ? `${RULES_REFERENCE_BASE}#${ruleId}` : undefined;
 
-export const builtInRuleMetadata = (): { id: string; defaultSeverity: Severity; categories: readonly string[] }[] =>
-  BUILT_IN_RULES.map(({ id, defaultSeverity, categories }) => ({ id, defaultSeverity, categories: [...categories] }));
+export interface BuiltinRuleMetadata {
+  id: string;
+  defaultSeverity: Severity;
+  categories: readonly string[];
+  agentGroup?: AgentGroup;
+  specs?: readonly RuleSpecRef[];
+  maps?: RuleMaps;
+  gateDefault?: boolean;
+}
+
+export const builtInRuleMetadata = (): BuiltinRuleMetadata[] =>
+  BUILT_IN_RULES.map(({ id, defaultSeverity, categories, agentGroup, specs, maps, gateDefault }) => ({
+    id,
+    defaultSeverity,
+    categories: [...categories],
+    ...(agentGroup === undefined ? {} : { agentGroup }),
+    ...(specs === undefined ? {} : { specs: specs.map((s) => ({ ...s })) }),
+    ...(maps === undefined ? {} : { maps: { ...maps } }),
+    ...(gateDefault === undefined ? {} : { gateDefault }),
+  }));
 
 export interface RuleSet {
   pageRules: readonly AuditRule[];
@@ -88,6 +149,8 @@ export interface RuleSet {
   thresholds: ResolvedThresholds;
   /** ruleId -> effective severity (override over built-in default). */
   effectiveSeverity: Readonly<Record<string, Severity>>;
+  /** Deprecated `--only` category aliases the caller used (for the deprecation warning). */
+  deprecatedCategoryUses: readonly string[];
 }
 
 const asAuditRule = (spec: BuiltinSpec): AuditRule => ({
@@ -100,15 +163,44 @@ const asAuditRule = (spec: BuiltinSpec): AuditRule => ({
 /** All category names across the registry (for --only validation). */
 export const ALL_CATEGORIES: readonly string[] = [...new Set(BUILT_IN_RULES.flatMap((r) => [...r.categories]))].sort();
 
+/** Resolve deprecated `--only` category aliases to their canonical category. */
+const effectiveOnlyFor = (only: readonly string[]): readonly string[] =>
+  only.map((token) => DEPRECATED_CATEGORY_ALIASES[token] ?? token);
+
+/**
+ * #60: rule ids whose findings never gate CI unless `gate.includeDraftSpecs`
+ * is set — the active rules with `gateDefault: false` (built-ins from their
+ * rule objects, plugins via the optional SPI field). A rule named in
+ * `severityOverrides` is explicitly opted back into gating. Pure: gates can
+ * recompute it from any finished report plus the override list.
+ */
+export const computeIgnoredRuleIds = (
+  rules: readonly { readonly id: string; readonly gateDefault?: boolean }[],
+  includeDraftSpecs: boolean,
+  severityOverrideIds: readonly string[] = [],
+): readonly string[] => {
+  if (includeDraftSpecs) return [];
+  const optedBackIn = new Set(severityOverrideIds);
+  return rules.filter((r) => r.gateDefault === false && !optedBackIn.has(r.id)).map((r) => r.id);
+};
+
+/** A rule matches `--only` when its id or any (alias-resolved) category is listed. */
+const matchesOnly = (id: string, categories: readonly string[], only: readonly string[]): boolean => {
+  if (only.includes(id)) return true;
+  return categories.some((c) => only.includes(c) || (DEPRECATED_CATEGORY_ALIASES[c] !== undefined && only.includes(DEPRECATED_CATEGORY_ALIASES[c] as string)));
+};
+
 export const createRuleSet = (config: ResolvedAuditConfig): RuleSet => {
   const t = config.thresholds;
 
   // E1.7 FR-4: --only filters by category or rule id; an unknown token is a
   // loud ConfigError listing every valid token (never a silent full run).
+  // #60: deprecated aliases resolve to their canonical category for matching.
   let specs = BUILT_IN_RULES;
   let onlyUnfiltered = false;
+  let deprecatedCategoryUses: readonly string[] = [];
   if (config.only !== undefined && config.only.length > 0) {
-    const valid = new Set<string>([...BUILT_IN_RULES.map((r) => r.id), ...ALL_CATEGORIES]);
+    const valid = new Set<string>([...BUILT_IN_RULES.map((r) => r.id), ...ALL_CATEGORIES, ...Object.keys(DEPRECATED_CATEGORY_ALIASES)]);
     const unknown = config.only.filter((token) => !valid.has(token));
     if (unknown.length > 0) {
       throw new ConfigError([
@@ -118,9 +210,9 @@ export const createRuleSet = (config: ResolvedAuditConfig): RuleSet => {
         },
       ]);
     }
-    specs = BUILT_IN_RULES.filter(
-      (r) => config.only!.includes(r.id) || r.categories.some((c) => config.only!.includes(c)),
-    );
+    deprecatedCategoryUses = [...new Set(config.only.filter((token) => DEPRECATED_CATEGORY_ALIASES[token] !== undefined))];
+    const effectiveOnly = effectiveOnlyFor(config.only);
+    specs = BUILT_IN_RULES.filter((r) => matchesOnly(r.id, r.categories, effectiveOnly));
     // I6: severity overrides are validated against the FULL registry, so a
     // standing override for an unfiltered rule never hard-fails a --only run.
     onlyUnfiltered = true;
@@ -129,9 +221,10 @@ export const createRuleSet = (config: ResolvedAuditConfig): RuleSet => {
   // Validation happens ONCE, through core's registry: unknown override ids
   // throw ConfigError listing every known id (built-ins + plugins).
   // I7: --only filters PLUGIN rules by id/category too (they are not --only
-  // tokens themselves, but a filtered run should not execute them).
+  // tokens themselves, but a filtered run should not execute them); plugins
+  // declaring a deprecated alias match through it like built-ins.
   const extraSpecs = config.only !== undefined && config.only.length > 0
-    ? config.extraRules.filter((p) => config.only!.includes(p.id) || p.categories.some((c) => config.only!.includes(c)))
+    ? config.extraRules.filter((p) => matchesOnly(p.id, p.categories, effectiveOnlyFor(config.only!)))
     : config.extraRules;
   const shims = (onlyUnfiltered ? BUILT_IN_RULES : specs).filter((r) => r.kind !== 'page').map(asAuditRule); // registration only
   const registry = createRuleRegistry(
@@ -172,5 +265,5 @@ export const createRuleSet = (config: ResolvedAuditConfig): RuleSet => {
     });
   }
 
-  return { pageRules, crawlRules, siteRules, thresholds: t, effectiveSeverity: effective };
+  return { pageRules, crawlRules, siteRules, thresholds: t, effectiveSeverity: effective, deprecatedCategoryUses };
 };

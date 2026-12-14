@@ -48,6 +48,8 @@ export interface AuditFixtureOptions {
   /** Synthesize an N-page site (E1.2 FR-6 payload-budget eval): N-1 subpages
    *  each carrying the same issue template, distinct urls. */
   pages?: number;
+  /** #60: attach a gate block (omit for pre-#60-shaped reports). */
+  gate?: SiteAuditReport['gate'];
 }
 
 /** Ranked by-rule groups for fixture issues (E1.2 shape parity; inline — no audit dep). */
@@ -120,6 +122,7 @@ export const fixtureAuditRunner = (o: AuditFixtureOptions = {}): AuditRunner => 
       incomplete: o.incomplete === true,
       configSnapshot: {},
       stopReason: o.incomplete === true ? 'time_budget' : 'completed',
+      ...(o.gate === undefined ? {} : { gate: o.gate }),
     };
   },
 });

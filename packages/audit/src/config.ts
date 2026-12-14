@@ -77,5 +77,6 @@ export const resolveAuditConfig = (config: AuditConfig = {}): ResolvedAuditConfi
     thresholds,
     maxBodyBytes: config.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES,
     extraRules: config.extraRules ?? [],
+    gate: { includeDraftSpecs: config.gate?.includeDraftSpecs ?? false },
   };
 };

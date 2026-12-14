@@ -1,0 +1,140 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import Code from '../../components/Code.astro';
+import { u } from '../../utils/site';
+
+// Mirror of packages/audit/src/data/agent-coverage.ts (the report's `coverage`
+// block is built from that file; this page duplicates its values — update both).
+// Statuses below are the v0.4-step-2 state; later steps flip entries to covered.
+const lighthouse = [
+  { check: 'agent-accessibility-tree', status: 'not yet', by: '' },
+  { check: 'webmcp-form-coverage', status: 'not yet', by: '' },
+  { check: 'webmcp-registered-tools', status: 'not yet', by: '' },
+  { check: 'webmcp-schema-validity', status: 'not yet', by: '' },
+  { check: 'cumulative-layout-shift', status: 'not yet', by: '' },
+  { check: 'llms-txt', status: 'covered', by: 'llms-txt' },
+  { check: 'ard-schema', status: 'not yet', by: '' },
+];
+const cloudflare = [
+  { check: 'robots.txt', status: 'not yet', by: '' },
+  { check: 'sitemap.xml', status: 'not yet', by: '' },
+  { check: 'Link Headers (RFC 8288)', status: 'not yet', by: '' },
+  { check: 'Markdown for Agents', status: 'not yet', by: '#59' },
+  { check: 'Content Signals', status: 'not yet', by: '#56' },
+  { check: 'AI bot rules in robots.txt', status: 'covered', by: 'ai-crawler-access' },
+  { check: 'Web Bot Auth', status: 'not yet', by: '' },
+  { check: 'Agent Skills', status: 'not yet', by: '' },
+  { check: 'API Catalog (RFC 9727)', status: 'not yet', by: '' },
+  { check: 'OAuth server discovery (RFC 8414, RFC 9728)', status: 'not yet', by: '' },
+  { check: 'MCP Server Card', status: 'not yet', by: '' },
+  { check: 'WebMCP', status: 'not yet', by: '' },
+  { check: 'x402', status: 'not yet', by: '' },
+  { check: 'Universal Commerce Protocol', status: 'not yet', by: '' },
+  { check: 'Agentic Commerce Protocol', status: 'not yet', by: '' },
+];
+const rules = [
+  { id: 'ai-crawler-access', group: 'access', specs: 'RFC 9309 [rfc], draft-kelley-aipref [ietf-draft]', gates: 'yes' },
+  { id: 'llms-txt', group: 'understanding', specs: 'llms.txt [proposal]', gates: 'no — draft, opt in' },
+  { id: 'content-in-raw-html', group: 'access', specs: 'lumen heuristic [non-standard]', gates: 'yes' },
+];
+const optIn = [
+  { kind: 'cmd' as const, text: '{ "gate": { "includeDraftSpecs": true }   // lumen.config.json' },
+];
+---
+<DocsLayout
+  title="Agent readiness"
+  description="lumen agent rules by group, the draft-spec CI gate, and coverage against the Lighthouse and Cloudflare agent rubrics."
+  activeHref="/docs/agent-coverage/"
+  toc={[
+    { id: 'rules', label: 'Agent rules' },
+    { id: 'gate', label: 'The draft-spec gate' },
+    { id: 'coverage', label: 'External coverage' },
+    { id: 'probe-vs-scan', label: 'Probe vs scan' },
+    { id: 'report', label: 'Report blocks' },
+  ]}
+>
+  <p>
+    Agent readiness is how well AI agents can find, read, and act on your
+    site. lumen's <code>agents</code> rules (<code>--only agents</code>) audit
+    it in four groups — access, understanding, action, commerce — and every
+    finding says which spec it implements and how mature that spec is
+    (<code>lumen config show --json</code> lists the metadata per rule).
+  </p>
+
+  <h2 id="rules">Agent rules</h2>
+  <table>
+    <thead><tr><th>Rule</th><th>Group</th><th>Specs</th><th>Fails CI</th></tr></thead>
+    <tbody>
+      {rules.map((r) => (
+        <tr>
+          <td><a href={u(`/docs/rules-reference/#${r.id}`)}><code>{r.id}</code></a></td>
+          <td>{r.group}</td>
+          <td>{r.specs}</td>
+          <td>{r.gates}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+
+  <h2 id="gate">The draft-spec gate</h2>
+  <p>
+    Rules built on drafts and proposals report their findings but never fail
+    your build: an unstable spec must not break CI. Today that is
+    <code>llms-txt</code> (the llms.txt proposal). To fail on draft-spec
+    findings too, opt in:
+  </p>
+  <Code lines={optIn} />
+  <p>
+    The report's <code>gate</code> block always names the ignored rules, and
+    the CLI prints them in the human summary, so the exclusion is never silent.
+    The old <code>ai-search</code> category name still works as a deprecated
+    <code>--only</code> alias for <code>agents</code> for one release.
+  </p>
+
+  <h2 id="coverage">External coverage</h2>
+  <p>
+    Where lumen stands against the two public agent-readiness rubrics
+    (1/7 Lighthouse, 1/15 Cloudflare). <code>not yet</code> means no lumen
+    rule covers the check — the report's <code>agents.coverage</code> block
+    carries the same table in JSON.
+  </p>
+  <h3>Lighthouse agentic audits</h3>
+  <table>
+    <thead><tr><th>Check</th><th>Status</th><th>Covered by</th></tr></thead>
+    <tbody>
+      {lighthouse.map((e) => (
+        <tr><td><code>{e.check}</code></td><td>{e.status}</td><td>{e.by === '' ? '—' : <code>{e.by}</code>}</td></tr>
+      ))}
+    </tbody>
+  </table>
+  <h3>Cloudflare agent checks</h3>
+  <table>
+    <thead><tr><th>Check</th><th>Status</th><th>Covered by</th></tr></thead>
+    <tbody>
+      {cloudflare.map((e) => (
+        <tr><td>{e.check}</td><td>{e.status}</td><td>{e.by === '' ? '—' : <code>{e.by}</code>}</td></tr>
+      ))}
+    </tbody>
+  </table>
+
+  <h2 id="probe-vs-scan">Probe vs scan</h2>
+  <p>
+    <em>Scan</em> is what lumen does: fetch your pages and judge the bytes.
+    <em>Probe</em> is the generic verb for checking from the outside with a
+    different identity — site crawlers, a vendor's MCP check, a real-browser
+    agent. Some agent checks can only be probed (for example, whether a bot
+    wall blocks AI user-agents), never scanned; those findings always say how
+    they were produced.
+  </p>
+
+  <h2 id="report">Report blocks</h2>
+  <p>
+    Agent audits add three blocks to the JSON report: <code>gate</code>
+    (<code>ignoredRuleIds</code> + the <code>includeDraftSpecs</code> flag),
+    <code>agents.groups</code> (per-group passed/total/findings over the agent
+    rules that ran — info findings never fail a group), and
+    <code>agents.coverage</code> (the tables above in JSON). Over MCP,
+    <code>passesThreshold</code> excludes ignored rules and the payload echoes
+    <code>ignoredRuleIds</code>.
+  </p>
+</DocsLayout>

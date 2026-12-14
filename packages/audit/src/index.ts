@@ -14,7 +14,8 @@ export const packageName = '@lumen-seo/audit';
 export { runSiteAudit } from './run.js';
 
 /** Rule-set configuration (I2): built-ins + plugins, override validation. */
-export { BUILT_IN_RULE_IDS, builtInRuleMetadata, createRuleSet, helpUrlFor, RULES_REFERENCE_BASE } from './rules/rule-set.js';
+export { BUILT_IN_RULE_IDS, builtInRuleMetadata, computeIgnoredRuleIds, createRuleSet, DEPRECATED_CATEGORY_ALIASES, helpUrlFor, RULES_REFERENCE_BASE } from './rules/rule-set.js';
+export type { BuiltinRuleMetadata, BuiltinSpec } from './rules/rule-set.js';
 export { compareIssues, groupIssues, rankedIssues, SEVERITY_ORDER } from './ranking.js';
 export { fingerprintIssue } from './fingerprint.js';
 export { buildBaseline, diffAgainstBaseline, diffReports } from './baseline.js';

@@ -257,7 +257,8 @@ const SPA_SHELL_MAX_INNER_CHARS = 40;
 export const contentInRawHtml = (severity: Severity, t: ResolvedThresholds): AuditRule => ({
   id: 'content-in-raw-html',
   severity,
-  categories: ['ai-search'],
+  categories: ['agents'],
+  gateDefault: true, // #60: matches the registry entry (pinned by the consistency test)
   check(page): Issue[] {
     const words = visibleWordCount(page.dom);
     if (words >= t.thinContentMinWords) return [];

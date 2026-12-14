@@ -40,6 +40,7 @@ export const docsNav: readonly NavGroup[] = [
     items: [
       { href: '/docs/cli-reference/', title: 'CLI reference' },
       { href: '/docs/rules-reference/', title: 'Audit rules' },
+      { href: '/docs/agent-coverage/', title: 'Agent readiness' },
       { href: '/docs/attributions/', title: 'Attributions' },
     ],
   },
