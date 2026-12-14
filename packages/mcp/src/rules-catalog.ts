@@ -106,4 +106,13 @@ export const RULES_CATALOG: readonly RuleCatalogEntry[] = Object.freeze([
     ],
     gateDefault: false,
   }),
+  entry('ai-bot-wall', 'warning', 'this bot is allowed by robots.txt but walled in practice — either let it through the challenge/rate-limit or disallow it in robots.txt so the wall is declared', {
+    agentGroup: 'access',
+    specs: [
+      { name: 'RFC 9309', url: 'https://www.rfc-editor.org/rfc/rfc9309.html', version: 'RFC 9309', maturity: 'rfc', asOf: '2026-12-14' },
+      { name: 'Cloudflare Pay Per Crawl (crawler-price)', url: 'https://developers.cloudflare.com/ai-crawl-control/features/pay-per-crawl/use-pay-per-crawl-as-ai-owner/crawl-pages', version: 'pay-per-crawl', maturity: 'vendor-convention', asOf: '2026-12-14' },
+      { name: 'x402', url: 'https://github.com/x402-foundation/x402', version: 'v2', maturity: 'vendor-convention', asOf: '2026-12-14' },
+    ],
+    gateDefault: false,
+  }),
 ]);

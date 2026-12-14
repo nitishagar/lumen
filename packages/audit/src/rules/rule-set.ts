@@ -16,6 +16,7 @@ import { aiCrawlerAccess, llmsTxt } from './ai-search.js';
 import { aiPolicyConsistency } from './ai-policy.js';
 import { markdownNegotiation } from './markdown-negotiation.js';
 import { botChallenge } from './bot-challenge.js';
+import { aiBotWall } from './ai-bot-wall.js';
 import { contentInRawHtml, metaRefreshRedirect, securityHeaders, structuredDataInvalid, structuredDataRequiredProps, thinContent, twitterCardMissing } from './integrity.js';
 import { brokenExternalLink, canonicalTargetInvalid, hreflangReciprocity, orphanPage, sitemapUrlNonindexable } from './integrity-crawl.js';
 import type { CrawlRule, ResolvedAuditConfig, ResolvedThresholds, SiteRule } from '../types.js';
@@ -60,6 +61,21 @@ export const BUILT_IN_RULES: readonly BuiltinSpec[] = [
   { id: 'robots-noindex', defaultSeverity: 'info', categories: ['meta', 'technical'], make: (s: Severity) => robotsNoindex(s), kind: 'page' },
   { id: 'status-error', defaultSeverity: 'error', categories: ['technical'], make: (s: Severity) => statusError(s), kind: 'page' },
   { id: 'bot-challenge', defaultSeverity: 'warning', categories: ['technical'], make: (s: Severity) => botChallenge(s), kind: 'page' },
+  {
+    id: 'ai-bot-wall',
+    defaultSeverity: 'warning',
+    categories: ['agents'],
+    make: (s: Severity) => aiBotWall(s),
+    kind: 'site',
+    agentGroup: 'access',
+    specs: [
+      { name: 'RFC 9309', url: 'https://www.rfc-editor.org/rfc/rfc9309.html', version: 'RFC 9309', maturity: 'rfc', asOf: '2026-12-14' },
+      { name: 'Cloudflare Pay Per Crawl (crawler-price)', url: 'https://developers.cloudflare.com/ai-crawl-control/features/pay-per-crawl/use-pay-per-crawl-as-ai-owner/crawl-pages', version: 'pay-per-crawl', maturity: 'vendor-convention', asOf: '2026-12-14' },
+      { name: 'x402', url: 'https://github.com/x402-foundation/x402', version: 'v2', maturity: 'vendor-convention', asOf: '2026-12-14' },
+    ],
+    maps: { cloudflare: ['x402'] },
+    gateDefault: false,
+  },
   { id: 'insecure-http', defaultSeverity: 'warning', categories: ['technical'], make: (s: Severity, _t, c) => insecureHttp(s, c), kind: 'page' },
   { id: 'mixed-content', defaultSeverity: 'error', categories: ['technical'], make: (s: Severity) => mixedContent(s), kind: 'page' },
   { id: 'response-latency', defaultSeverity: 'warning', categories: ['performance'], make: (s: Severity, t: ResolvedThresholds) => responseLatency(s, t), kind: 'page' },

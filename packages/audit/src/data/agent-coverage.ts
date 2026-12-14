@@ -60,7 +60,7 @@ export const AGENT_COVERAGE: AgentCoverageData = Object.freeze({
     entry('OAuth server discovery (RFC 8414, RFC 9728)'),
     entry('MCP Server Card'),
     entry('WebMCP'),
-    entry('x402'),
+    entry('x402', 'ai-bot-wall'),
     entry('Universal Commerce Protocol'),
     entry('Agentic Commerce Protocol'),
   ]),

@@ -8,6 +8,21 @@ All notable changes to lumen are documented here. The format follows
 
 ### Added
 
+- **AI bot-wall probe rule (#58 stage 4)**: the new `agents`/`access`
+  site rule `ai-bot-wall` judges the stage-3 probe evidence. With
+  `--probe-agents` (up to 16 tokens), the seed plus up to 5 same-origin
+  targets are re-requested once per AI bot user-agent plus a plain-UA
+  baseline (max 54 probe requests, paced, 120 s phase budget); the rule
+  warns when a robots-allowed bot is walled in practice (HTTP 403/429,
+  vendor challenge, or a decoded paywall signal — `PAYMENT-REQUIRED` /
+  `crawler-price`, report-only, never pays), reports byte-identical
+  degraded copies, and covers the Cloudflare "x402" rubric check.
+  Findings are single-sample observations — every message carries an
+  identity caveat (a wall may be a WAF/CDN treating the prober, not the
+  declared bot). Warnings never fail CI by default despite the `warning`
+  severity: the opt-in is `gate.includeDraftSpecs` (the same flag
+  #60's draft-spec rules use, even though this rule's specs are not
+  drafts).
 - **Agent-probe launch flags (#58 stage 3)**: `lumen audit --probe-agents
   [--probe-tokens a,b,c]` threads an explicit probe request to the engine as
   `AuditConfig.probeAgents`. Launch-flag-only by construction: no config key,
@@ -149,7 +164,7 @@ All notable changes to lumen are documented here. The format follows
   first. CLI-only (never an MCP tool).
 
 
-- **Two new audit rules (part of the 39 built-in rules this release ships)**: `hreflang-present`
+- **Two new audit rules (part of the 40 built-in rules this release ships)**: `hreflang-present`
   (info) and `duplicate-content` (warning, sha256 body-hash grouping)
   ([#37](https://github.com/nitishagar/lumen/pull/37)).
 - **Audit history**: kind-aware JSONL history store with

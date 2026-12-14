@@ -7,9 +7,10 @@
  * stored as `string` in core's payload models to avoid a reverse dependency.
  */
 import { LumenError } from '@lumen-seo/core';
-import type { AuditRule, CrawlBudgets, Fetcher, Issue, Severity } from '@lumen-seo/core';
+import type { AuditRule, ChallengeDetection, CrawlBudgets, Fetcher, Issue, Severity } from '@lumen-seo/core';
 import type { AiPageSignals } from './rules/ai-signals.js';
 import type { TdmrepEvidence } from './tdmrep.js';
+import type { CrawlerPrice, DecodePaymentRequiredResult } from './crawl/x402.js';
 
 /** Exactly one terminal state per run (A5). */
 export type StopReason = 'completed' | 'aborted' | 'time_budget' | 'page_budget';
@@ -159,6 +160,11 @@ export interface SiteContext {
    * reports "not checked", never a pass).
    */
   readonly markdown?: MarkdownEvidence;
+  /**
+   * #58 stage 4: agent-probe evidence (absent when probing was not
+   * requested — the rule stays silent, since unrequested).
+   */
+  readonly botWall?: BotWallEvidence;
 }
 
 /** #59: one Markdown probe outcome (negotiation, alternate/guess, cache). */
@@ -213,6 +219,58 @@ export interface MarkdownEvidence {
   readonly pages: readonly MarkdownPageEvidence[];
   /** Null when the seed was not sampled (nothing to re-request). */
   readonly cacheCheck: MarkdownCacheCheck | null;
+}
+
+/** #58 stage 4: observed response headers kept per probe row (I6 subset). */
+export interface BotWallHeaders {
+  readonly retryAfter: string | null;
+  readonly cfMitigated: string | null;
+  readonly server: string | null;
+}
+
+/** #58 stage 4: decoded payment signals (report-only — never pays, I8). */
+export interface BotWallPayment {
+  readonly crawlerPrice?: CrawlerPrice;
+  /** The raw header when present but malformed (reported, never thrown). */
+  readonly crawlerPriceRaw?: string;
+  readonly x402?: DecodePaymentRequiredResult;
+}
+
+/** #58 stage 4: one probe/baseline response row (per token × target). */
+export interface BotWallRow {
+  /** The probe token, or 'baseline' for the normal-UA re-request. */
+  readonly token: string;
+  /** False for valid tokens absent from the #55 data file. */
+  readonly known: boolean;
+  readonly url: string;
+  /** Null when the request failed or the row was skipped. */
+  readonly status: number | null;
+  /** Error name when `status` is null due to a failure (never a skip). */
+  readonly error?: string;
+  readonly skipped?: 'deadline' | 'rate_limited';
+  readonly contentType: string | null;
+  /** Prefix bytes read (≤ 64 KB) — see `truncated`. */
+  readonly bytes: number;
+  readonly truncated: boolean;
+  /** min/max prefix bytes vs the baseline; null when both truncated (or no baseline). */
+  readonly sizeRatio: number | null;
+  readonly challenge?: ChallengeDetection;
+  readonly payment?: BotWallPayment;
+  readonly headers: BotWallHeaders;
+}
+
+export type BotWallNotCheckedReason = 'aborted' | 'seed_failed' | 'no_targets' | 'no_tokens' | 'collect_failed';
+
+/** #58 stage 4: agent-probe evidence for the `ai-bot-wall` site rule. */
+export interface BotWallEvidence {
+  readonly status: 'ok' | 'not_checked';
+  readonly reason?: BotWallNotCheckedReason;
+  readonly tokens: readonly { token: string; known: boolean }[];
+  readonly targets: readonly string[];
+  readonly baselines: readonly BotWallRow[];
+  readonly rows: readonly BotWallRow[];
+  /** The I5 identity caveat, appended to every finding and the table. */
+  readonly caveat: string;
 }
 
 /** The third rule kind (E1.6 FR-2): once per audit, against the whole-site evidence. */

@@ -50,6 +50,7 @@ const rules: readonly Rule[] = [
   { id: 'content-in-raw-html', severity: 'warning', categories: ['agents'], fires: 'SPA-shell signature with few visible words in the server HTML (HEURISTIC — primary content probably needs JavaScript)' },
   { id: 'ai-policy-consistency', severity: 'info', categories: ['agents'], fires: 'always (site rule) — tabulates every AI usage signal (robots groups, shared training token, Content-Signal, Content-Usage, Bing tags, TDMRep, page tokens, JSON-LD) and flags contradictions as warnings; never recommends a policy' },
   { id: 'markdown-negotiation', severity: 'info', categories: ['agents'], fires: 'always (site rule) — probes Accept: text/markdown negotiation plus the advertised alternate or one .md guess on the seed + crawl.markdownProbeCap spread pages (default 5); warns on missing Vary, broken alternates, truncation and cache-unsafety' },
+  { id: 'ai-bot-wall', severity: 'warning', categories: ['agents'], fires: 'OPT-IN (--probe-agents): re-requests the seed + up to 5 targets with up to 16 AI bot user-agents plus a baseline; warns when a robots-allowed bot is walled (403/429/challenge/payment), and reports identical degraded copies; never gates without gate.includeDraftSpecs' },
 ];
 
 const sevBadge: Record<Rule['severity'], string> = {
@@ -80,13 +81,13 @@ const incompleteExample = `{
   toc={[
     { id: 'severity', label: 'Severity model' },
     { id: 'scoring', label: 'Scoring' },
-    { id: 'rules', label: 'The 39 rules' },
+    { id: 'rules', label: 'The 40 rules' },
     { id: 'overrides', label: 'Overrides' },
     { id: 'examples', label: 'Issue + incomplete reports' },
   ]}
 >
   <p>
-    lumen’s audit engine ships 39 built-in rules across meta, content, links,
+    lumen’s audit engine ships 40 built-in rules across meta, content, links,
     technical, performance, accessibility and social categories. Rules are
     small, evidence-first, and plugin-shaped — the audit engine accepts
     additional rules via the plugin registry.
@@ -118,7 +119,7 @@ const incompleteExample = `{
     was actually audited scores 0 — honest, not generous.
   </p>
 
-  <h2 id="rules">The 39 rules</h2>
+  <h2 id="rules">The 40 rules</h2>
   <table>
     <thead>
       <tr><th scope="col">Rule id</th><th scope="col">Default</th><th scope="col">Categories</th><th scope="col">Fires when</th></tr>

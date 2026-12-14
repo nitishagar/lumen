@@ -41,6 +41,50 @@ export const readBodyCapped = async (res: Response, cap: number, o: { keepPartia
   return { text, bytes, oversized: false };
 };
 
+export interface BodyPrefix {
+  text: string;
+  /** Prefix bytes read (≤ cap) — check `truncated` before treating this as a size. */
+  bytes: number;
+  truncated: boolean;
+}
+
+/**
+ * Bounded prefix read for probe rows (#58 stage 4): streams and stops at
+ * the cap, returning the first bytes either way. Unlike `readBodyCapped`
+ * it does not short-circuit to empty text when Content-Length exceeds the
+ * cap, and `bytes` is the prefix length, never a full-size claim.
+ */
+export const readBodyPrefix = async (res: Response, cap: number): Promise<BodyPrefix> => {
+  const slicePrefix = (bytes: Uint8Array): BodyPrefix => {
+    const truncated = bytes.length > cap;
+    const prefix = truncated ? bytes.subarray(0, cap) : bytes;
+    return { text: new TextDecoder().decode(prefix), bytes: prefix.length, truncated };
+  };
+  if (res.body === null) {
+    return slicePrefix(new TextEncoder().encode(await res.text()));
+  }
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    total += value.byteLength;
+    if (total > cap) {
+      await reader.cancel().catch(() => {});
+      break;
+    }
+  }
+  const all = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  return slicePrefix(all);
+};
+
 /**
  * Content-type classification: HTML flavors are parsed; everything else is
  * skipped `non_html`. An absent content-type is treated as HTML (lenient

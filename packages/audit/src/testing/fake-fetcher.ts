@@ -19,7 +19,7 @@ import {
   RedirectError,
   RetryExhaustedError,
 } from '@lumen-seo/core';
-import type { Fetcher } from '@lumen-seo/core';
+import type { FetchCallInit, Fetcher } from '@lumen-seo/core';
 
 export interface FakeRoute {
   status?: number;
@@ -53,12 +53,20 @@ export interface FakeRoute {
    * plain requests.
    */
   whenHeaders?: Record<string, string>;
+  /**
+   * #58 stage 4: serve this entry only when `init.probeToken` equals this
+   * token. Same selective semantics as `whenHeaders` (first match wins,
+   * repeatable); when both are present, both must match. Models
+   * UA-differential origins (the fake does not stamp UA, so token presence
+   * is the observable; stage 1's capture-delegate test proves the real UA).
+   */
+  whenProbe?: string;
 }
 
 export interface FakeCall {
   url: string;
   at: number;
-  init?: RequestInit;
+  init?: FetchCallInit;
 }
 
 const encoder = new TextEncoder();
@@ -81,21 +89,25 @@ export class FakeFetcher implements Fetcher {
     this.now = now;
   }
 
-  private routeFor(url: string, init?: RequestInit): FakeRoute {
+  private routeFor(url: string, init?: FetchCallInit): FakeRoute {
     const seq = this.routes.get(url);
     if (seq === undefined) return { status: 404, body: '' }; // realistic default: not found
-    // #59: header-aware entries win first (repeatable — no counter advance).
-    const headered = seq.filter((r) => r.whenHeaders !== undefined);
-    if (headered.length > 0) {
+    // Selective entries win first (repeatable — no counter advance): #59
+    // `whenHeaders`, #58 `whenProbe`; when both are present both must match.
+    const selective = seq.filter((r) => r.whenHeaders !== undefined || r.whenProbe !== undefined);
+    if (selective.length > 0) {
       const headers = new Headers(init?.headers ?? {});
-      for (const r of headered) {
+      const probeToken = init?.probeToken;
+      for (const r of selective) {
         const wanted = r.whenHeaders ?? {};
-        if (Object.entries(wanted).every(([name, want]) => (headers.get(name) ?? '').toLowerCase() === want.toLowerCase())) {
-          return r;
-        }
+        const headersOk = Object.entries(wanted).every(
+          ([name, want]) => (headers.get(name) ?? '').toLowerCase() === want.toLowerCase(),
+        );
+        const probeOk = r.whenProbe === undefined || probeToken === r.whenProbe;
+        if (headersOk && probeOk) return r;
       }
     }
-    const plain = seq.filter((r) => r.whenHeaders === undefined);
+    const plain = seq.filter((r) => r.whenHeaders === undefined && r.whenProbe === undefined);
     if (plain.length === 0) return { status: 404, body: '' };
     const n = this.callsByRoute.get(url) ?? 0;
     this.callsByRoute.set(url, n + 1);
@@ -162,7 +174,7 @@ export class FakeFetcher implements Fetcher {
     this.release();
   }
 
-  async fetch(url: URL, init: RequestInit = {}): Promise<Response> {
+  async fetch(url: URL, init: FetchCallInit = {}): Promise<Response> {
     this.log.push({ url: url.href, at: this.now(), init });
     const signal = init.signal ?? undefined;
     if (signal?.aborted) throw new AbortedError('audit');

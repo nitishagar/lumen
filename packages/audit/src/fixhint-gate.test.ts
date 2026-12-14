@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { AuditRule, Issue } from '@lumen-seo/core';
 import { makePage } from './testing/page.js';
 import { createRuleSet, BUILT_IN_RULE_IDS } from './rules/rule-set.js';
+import { BOT_WALL_CAVEAT } from './bot-wall-evidence.js';
 import { resolveAuditConfig } from './config.js';
 import type { CrawlIndex, CrawlRule, OutLink, SiteContext, SiteRule } from './types.js';
 
@@ -180,6 +181,23 @@ const siteBattery = (): readonly { name: string; ctx: SiteContext }[] => {
         ...base,
         robots: { body: 'User-agent: *\nAllow: /\nContent-Signal: ai-train=no\n', outcome: 'ok' as const },
         sitemaps: [],
+      },
+    },
+    {
+      // #58 stage 4: fires ai-bot-wall with an allowed-but-walled verdict.
+      name: 'bot-wall-walled',
+      ctx: {
+        ...base,
+        robots: { body: 'User-agent: *\nAllow: /\n', outcome: 'ok' as const },
+        sitemaps: [],
+        botWall: {
+          status: 'ok' as const,
+          tokens: [{ token: 'GPTBot', known: true }],
+          targets: ['https://example.com/'],
+          baselines: [{ token: 'baseline', known: true, url: 'https://example.com/', status: 200, contentType: 'text/html', bytes: 100, truncated: false, sizeRatio: 1, headers: { retryAfter: null, cfMitigated: null, server: null } }],
+          rows: [{ token: 'GPTBot', known: true, url: 'https://example.com/', status: 403, contentType: 'text/html', bytes: 40, truncated: false, sizeRatio: 0.4, headers: { retryAfter: null, cfMitigated: null, server: null } }],
+          caveat: BOT_WALL_CAVEAT,
+        },
       },
     },
     {

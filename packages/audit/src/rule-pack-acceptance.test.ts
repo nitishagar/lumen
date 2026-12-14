@@ -36,7 +36,7 @@ describe('--only filter (E1.7 FR-4)', () => {
   it('--only agents runs exactly the 5 agent rules (plus nothing else)', async () => {
     const report = await audit({}, { only: ['agents'] });
     const ruleIds = new Set(report.pages.flatMap((p) => p.issues).map((i) => i.ruleId));
-    expect(ruleIds).toEqual(new Set(['ai-crawler-access', 'llms-txt', 'content-in-raw-html', 'ai-policy-consistency', 'markdown-negotiation'].filter((id) => ruleIds.has(id))));
+    expect(ruleIds).toEqual(new Set(['ai-bot-wall', 'ai-crawler-access', 'llms-txt', 'content-in-raw-html', 'ai-policy-consistency', 'markdown-negotiation'].filter((id) => ruleIds.has(id))));
     expect(ruleIds.has('title-missing')).toBe(false);
     expect(ruleIds.size).toBeLessThanOrEqual(5);
     expect(ruleIds.size).toBeGreaterThan(0); // M18: the filter actually RAN rules
@@ -47,7 +47,7 @@ describe('--only filter (E1.7 FR-4)', () => {
     const ruleIds = new Set(report.pages.flatMap((p) => p.issues).map((i) => i.ruleId));
     expect(ruleIds.size).toBeGreaterThan(0);
     for (const id of ruleIds) {
-      expect(['ai-crawler-access', 'llms-txt', 'content-in-raw-html', 'ai-policy-consistency', 'markdown-negotiation'], id).toContain(id);
+      expect(['ai-bot-wall', 'ai-crawler-access', 'llms-txt', 'content-in-raw-html', 'ai-policy-consistency', 'markdown-negotiation'], id).toContain(id);
     }
     expect(report.configSnapshot.discoveryWarnings as string[]).toContain('deprecated_category:ai-search');
   });
@@ -63,7 +63,7 @@ describe('--only filter (E1.7 FR-4)', () => {
     const ruleIds = new Set(report.pages.flatMap((p) => p.issues).map((i) => i.ruleId));
     expect(ruleIds.size).toBeGreaterThan(0);
     for (const id of ruleIds) {
-      expect(['ai-crawler-access', 'llms-txt', 'content-in-raw-html', 'ai-policy-consistency', 'markdown-negotiation'], id).toContain(id);
+      expect(['ai-bot-wall', 'ai-crawler-access', 'llms-txt', 'content-in-raw-html', 'ai-policy-consistency', 'markdown-negotiation'], id).toContain(id);
     }
     const warnings = report.configSnapshot.discoveryWarnings as string[];
     expect(warnings.filter((w) => w === 'deprecated_category:ai-search')).toHaveLength(1);
@@ -79,16 +79,16 @@ describe('--only filter (E1.7 FR-4)', () => {
 describe('#60 report blocks (gate/agents/provenance)', () => {
   it('gate block ignores llms-txt by default, nothing on opt-in or severity override', async () => {
     const report = await audit({});
-    expect(report.gate).toEqual({ ignoredRuleIds: ['llms-txt', 'markdown-negotiation'], includeDraftSpecs: false });
+    expect(report.gate).toEqual({ ignoredRuleIds: ['ai-bot-wall', 'llms-txt', 'markdown-negotiation'], includeDraftSpecs: false });
     const optedIn = await audit({}, { gate: { includeDraftSpecs: true } });
     expect(optedIn.gate).toEqual({ ignoredRuleIds: [], includeDraftSpecs: true });
-    const overridden = await audit({}, { severityOverrides: { 'llms-txt': 'warning', 'markdown-negotiation': 'warning' } });
+    const overridden = await audit({}, { severityOverrides: { 'ai-bot-wall': 'warning', 'llms-txt': 'warning', 'markdown-negotiation': 'warning' } });
     expect(overridden.gate).toEqual({ ignoredRuleIds: [], includeDraftSpecs: false });
   });
 
   it('agents.groups counts passed/total/findings over the agent rules that ran', async () => {
     const report = await audit({}, { only: ['agents'] });
-    expect(report.agents?.groups.access.total).toBe(3); // #56 adds ai-policy-consistency to access
+    expect(report.agents?.groups.access.total).toBe(4); // #58 stage 4 adds ai-bot-wall to access
     expect(report.agents?.groups.understanding.total).toBe(2); // #59 adds markdown-negotiation to understanding
     expect(report.agents?.groups.action).toEqual({ passed: 0, total: 0, findings: 0 });
     expect(report.agents?.groups.commerce).toEqual({ passed: 0, total: 0, findings: 0 });
@@ -104,7 +104,7 @@ describe('#60 report blocks (gate/agents/provenance)', () => {
     }
   });
 
-  it('agents.coverage snapshots the data file (1/7 lighthouse, 3/15 cloudflare)', async () => {
+  it('agents.coverage snapshots the data file (1/7 lighthouse, 4/15 cloudflare)', async () => {
     const report = await audit({});
     expect(report.agents?.coverage.lighthouse).toHaveLength(7);
     expect(report.agents?.coverage.cloudflare).toHaveLength(15);
@@ -115,6 +115,7 @@ describe('#60 report blocks (gate/agents/provenance)', () => {
       { check: 'Markdown for Agents', status: 'covered', coveredBy: 'markdown-negotiation' }, // #59
       { check: 'Content Signals', status: 'covered', coveredBy: 'ai-policy-consistency' }, // #56
       { check: 'AI bot rules in robots.txt', status: 'covered', coveredBy: 'ai-crawler-access' },
+      { check: 'x402', status: 'covered', coveredBy: 'ai-bot-wall' }, // #58 stage 4
     ]);
   });
 

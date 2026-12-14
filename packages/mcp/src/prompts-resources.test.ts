@@ -32,7 +32,7 @@ describe('RULES_CATALOG parity (worker-safe literal vs the real registry)', () =
 
   it('#60: agent metadata (agentGroup/specs/gateDefault) matches builtInRuleMetadata exactly', () => {
     const meta = builtInRuleMetadata();
-    const agentIds = new Set(['ai-crawler-access', 'llms-txt', 'content-in-raw-html', 'ai-policy-consistency', 'markdown-negotiation']);
+    const agentIds = new Set(['ai-bot-wall', 'ai-crawler-access', 'llms-txt', 'content-in-raw-html', 'ai-policy-consistency', 'markdown-negotiation']);
     for (const r of RULES_CATALOG) {
       const m = meta.find((x) => x.id === r.id);
       expect(r.agentGroup, r.id).toEqual(m?.agentGroup);

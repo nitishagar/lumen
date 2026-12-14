@@ -57,3 +57,52 @@ describe('FakeFetcher.whenHeaders (#59 Phase 1)', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('FakeFetcher.whenProbe (#58 stage 4)', () => {
+  const probed = () =>
+    new FakeFetcher({
+      [TARGET]: [
+        { whenProbe: 'GPTBot', status: 403, contentType: 'text/html', body: 'walled' },
+        { status: 200, contentType: 'text/html', body: 'open' },
+      ],
+    });
+
+  it('serves the token entry to probes and the plain entry to baseline requests', async () => {
+    const f = probed();
+    const u = new URL(TARGET);
+    await expect(f.fetch(u, { probeToken: 'GPTBot' }).then((r) => r.text())).resolves.toBe('walled');
+    await expect(f.fetch(u).then((r) => r.text())).resolves.toBe('open');
+    await expect(f.fetch(u, { probeToken: 'OtherBot' }).then((r) => r.text())).resolves.toBe('open');
+  });
+
+  it('probe matches are repeatable and never consume the plain sequence', async () => {
+    const f = new FakeFetcher({
+      [TARGET]: [
+        { whenProbe: 'GPTBot', status: 403, body: 'walled' },
+        { status: 200, body: 'first' },
+        { status: 200, body: 'second' },
+      ],
+    });
+    const u = new URL(TARGET);
+    await expect(f.fetch(u, { probeToken: 'GPTBot' }).then((r) => r.text())).resolves.toBe('walled');
+    await expect(f.fetch(u).then((r) => r.text())).resolves.toBe('first');
+    await expect(f.fetch(u, { probeToken: 'GPTBot' }).then((r) => r.text())).resolves.toBe('walled');
+    await expect(f.fetch(u).then((r) => r.text())).resolves.toBe('second');
+  });
+
+  it('whenProbe and whenHeaders combine: both must match', async () => {
+    const f = new FakeFetcher({
+      [TARGET]: [
+        { whenProbe: 'GPTBot', whenHeaders: { accept: 'text/markdown' }, status: 200, body: 'md-walled' },
+        { whenProbe: 'GPTBot', status: 403, body: 'walled' },
+        { status: 200, body: 'open' },
+      ],
+    });
+    const u = new URL(TARGET);
+    await expect(
+      f.fetch(u, { probeToken: 'GPTBot', headers: { Accept: 'text/markdown' } }).then((r) => r.text()),
+    ).resolves.toBe('md-walled');
+    await expect(f.fetch(u, { probeToken: 'GPTBot' }).then((r) => r.text())).resolves.toBe('walled');
+    await expect(f.fetch(u, { headers: { Accept: 'text/markdown' } }).then((r) => r.text())).resolves.toBe('open');
+  });
+});

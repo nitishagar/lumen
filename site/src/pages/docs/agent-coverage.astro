@@ -5,7 +5,7 @@ import { u } from '../../utils/site';
 
 // Mirror of packages/audit/src/data/agent-coverage.ts (the report's `coverage`
 // block is built from that file; this page duplicates its values — update both).
-// Statuses below are the v0.4-step-3 state; later steps flip entries to covered.
+// Statuses below are the v0.4 #58-stage-4 state; later steps flip entries to covered.
 const lighthouse = [
   { check: 'agent-accessibility-tree', status: 'not yet', by: '' },
   { check: 'webmcp-form-coverage', status: 'not yet', by: '' },
@@ -28,7 +28,7 @@ const cloudflare = [
   { check: 'OAuth server discovery (RFC 8414, RFC 9728)', status: 'not yet', by: '' },
   { check: 'MCP Server Card', status: 'not yet', by: '' },
   { check: 'WebMCP', status: 'not yet', by: '' },
-  { check: 'x402', status: 'not yet', by: '' },
+  { check: 'x402', status: 'covered', by: 'ai-bot-wall' },
   { check: 'Universal Commerce Protocol', status: 'not yet', by: '' },
   { check: 'Agentic Commerce Protocol', status: 'not yet', by: '' },
 ];
@@ -38,6 +38,7 @@ const rules = [
   { id: 'content-in-raw-html', group: 'access', specs: 'lumen heuristic [non-standard]', gates: 'yes' },
   { id: 'ai-policy-consistency', group: 'access', specs: 'Content Signals [vendor-convention], AIPREF vocab/attach [ietf-draft], TDMRep [w3c-cg-draft], Bing tags [vendor-convention]', gates: 'yes' },
   { id: 'markdown-negotiation', group: 'understanding', specs: 'Markdown for Agents [vendor-convention], llms.txt copies [proposal]', gates: 'no — draft, opt in' },
+  { id: 'ai-bot-wall', group: 'access', specs: 'RFC 9309 [rfc], crawler-price [vendor-convention], x402 [vendor-convention]', gates: 'no — probe observations are opt-in findings, not CI failures (opt in with gate.includeDraftSpecs)' },
 ];
 const optIn = [
   { kind: 'cmd' as const, text: '{ "gate": { "includeDraftSpecs": true }   // lumen.config.json' },

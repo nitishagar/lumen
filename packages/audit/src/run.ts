@@ -21,7 +21,7 @@ import { normalizeKey } from './crawl/url-normalize.js';
 import type { CrawlGate, CrawledPage } from './crawl/crawler.js';
 import { builtInRuleMetadata, createRuleSet } from './rules/rule-set.js';
 import type { AgentRuleRan } from './report/assemble.js';
-import type { LlmsSubpath, LlmsTxtEvidence, MarkdownEvidence, RobotsEvidence, RuleContext, SiteContext, SiteRule, SitemapEvidence } from './types.js';
+import type { BotWallEvidence, LlmsSubpath, LlmsTxtEvidence, MarkdownEvidence, RobotsEvidence, RuleContext, SiteContext, SiteRule, SitemapEvidence } from './types.js';
 import { AI_USER_AGENTS } from './data/ai-user-agents.js';
 import { SCHEMA_REQUIRED_PROPS_VERSION } from './rules/integrity.js';
 import { CHALLENGE_MARKERS_VERSION } from './crawl/challenge.js';
@@ -30,6 +30,7 @@ import { RateLimiter } from './crawl/rate-limiter.js';
 import { discoverSitemaps } from './crawl/sitemap.js';
 import { collectLlmsLinks, fetchLlmsTxt, pickSubpathPrefixes, probeUrls } from './llms-evidence.js';
 import { collectMarkdownEvidence } from './markdown-evidence.js';
+import { collectBotWallEvidence } from './bot-wall-evidence.js';
 import { fetchTdmrep } from './tdmrep.js';
 import type { TdmrepEvidence } from './tdmrep.js';
 import { assembleReport } from './report/assemble.js';
@@ -188,6 +189,22 @@ export const runSiteAudit = async (
       warnings.push('markdown_check_aborted');
     }
   }
+  // #58 stage 4: agent probes run only on explicit request, only when the
+  // rule runs (--only-filtered runs spend zero probe requests), and never
+  // on an aborted crawl (page/time-budget crawls still have pages to probe).
+  let botWallEvidence: BotWallEvidence | undefined;
+  if (resolved.probeAgents !== undefined && siteRulesWanted(ruleSet, 'ai-bot-wall') && result.stop !== 'aborted') {
+    botWallEvidence = await collectBotWallEvidence({
+      seed,
+      pages: result.pages,
+      tokens: resolved.probeAgents.tokens,
+      deps,
+      limiter,
+      signal,
+      stop: result.stop,
+      onWarning: (code) => warnings.push(code),
+    });
+  }
   // #60: deprecated `--only` category aliases are recorded in the report.
   for (const alias of ruleSet.deprecatedCategoryUses) {
     warnings.push(`deprecated_category:${alias}`);
@@ -219,6 +236,8 @@ export const runSiteAudit = async (
     seedSignals: result.pages.find((p) => p.url === normalizeKey(seed))?.meta?.aiSignals,
     // #59: Markdown probe evidence (undefined = rule not selected).
     ...(markdownEvidence === undefined ? {} : { markdown: markdownEvidence }),
+    // #58 stage 4: agent-probe evidence (undefined = not requested / not selected).
+    ...(botWallEvidence === undefined ? {} : { botWall: botWallEvidence }),
   }, ruleErrors, warnings);
   attributeSiteIssues(result.pages, siteIssues, seed, warnings);
 
