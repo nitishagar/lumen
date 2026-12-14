@@ -39,7 +39,7 @@ describe('try-it widget', () => {
     const html = readDist(page);
     expect(html).toContain('data-try-callout');
     expect(html).toContain('Demo scope:');
-    expect(html).toContain('36-rule audit');
+    expect(html).toContain('40-rule audit');
     expect(html).toContain('npx @lumen-seo/cli audit');
     expect(html).toContain('MCP stdio');
   });

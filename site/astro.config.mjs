@@ -3,9 +3,14 @@ import { defineConfig } from 'astro/config';
 // Pages project site under https://nitishagar.github.io/lumen/ — every URL
 // carries the /lumen base (RENAMES.md; BA-1). Static output only: the site
 // static, except the /try widget which fetches the Worker REST API at runtime.
+//
+// Second host: lumen.applair.in serves the same site from the domain root.
+// SITE_BASE / SITE_URL override the GitHub Pages defaults at build time
+// (all internal links go through the base-aware u() helper, so no page
+// changes are needed per host).
 export default defineConfig({
-  site: 'https://nitishagar.github.io',
-  base: '/lumen',
+  site: process.env.SITE_URL ?? 'https://nitishagar.github.io',
+  base: process.env.SITE_BASE ?? '/lumen',
   output: 'static',
   build: { assets: 'assets' },
 });

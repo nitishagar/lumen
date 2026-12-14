@@ -5,7 +5,7 @@
  * link on the site goes through this so the Pages project base stays a
  * one-line change (BA-1). The G6 link gate treats `/lumen/…` as internal.
  */
-export const BASE = import.meta.env.BASE_URL as string;
+export const BASE = (import.meta.env.BASE_URL as string).replace(/\/$/, '');
 
 export const u = (path: string): string =>
   path.startsWith('/') ? `${BASE}${path}` : `${BASE}/${path}`;

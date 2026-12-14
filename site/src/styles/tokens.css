@@ -1,7 +1,7 @@
 /*
  * lumen design tokens — dark-first.
  *
- * The token VOCABULARY (dark zinc family, one warm accent, system font
+ * The token VOCABULARY (dark zinc family, one violet accent, system font
  * stacks, mono micro-labels, 8/6/4px radii, 18px root) is derived from
  * documented public design practice; every concrete value here is ours and
  * chosen for WCAG AA in both themes (verified by the G2 contrast gate,
@@ -13,7 +13,7 @@
  */
 :root {
   /* surfaces */
-  --bg: #09090b;
+  --bg: #0a0b0f;
   --surface: #18181b;
   --border: #27272a;
   --hover: #3f3f46;
@@ -22,8 +22,8 @@
   --text: #fafafa;
   --dim: #a1a1aa;
 
-  /* single warm accent (labels, badges, buttons — never body links) */
-  --accent: #f97316;
+  /* single violet accent (labels, badges, buttons — never body links) */
+  --accent: #a78bfa;
 
   /* the ONE pinned link pair, site-wide */
   --link: #65a0ff;
@@ -71,7 +71,7 @@
   --text: #18181b;
   --dim: #52525b;
 
-  --accent: #c2410c;
+  --accent: #7c3aed;
   --link: #0066cc;
 
   --badge-green: #166534;
@@ -98,7 +98,7 @@
     --text: #18181b;
     --dim: #52525b;
 
-    --accent: #c2410c;
+    --accent: #7c3aed;
     --link: #0066cc;
 
     --badge-green: #166534;
