@@ -76,9 +76,9 @@ export const RULES_CATALOG: readonly RuleCatalogEntry[] = Object.freeze([
     ],
     gateDefault: true,
   }),
-  entry('llms-txt', 'info', 'optionally publish llms.txt in the llmstxt.org shape (unproven impact — speculative)', {
+  entry('llms-txt', 'info', 'follow the llms.txt v2.1 shape: one H1, then ## sections with - [name](url) items (unproven impact — speculative)', {
     agentGroup: 'understanding',
-    specs: [{ name: 'llms.txt', url: 'https://llmstxt.org/', version: 'unversioned', maturity: 'proposal', asOf: '2026-12-14' }],
+    specs: [{ name: 'llms.txt', url: 'https://llmstxt.org/', version: '2.1', maturity: 'proposal', asOf: '2026-12-14' }],
     gateDefault: false,
   }),
   entry('content-in-raw-html', 'warning', 'server-render primary content — most AI crawlers do not execute JavaScript', {

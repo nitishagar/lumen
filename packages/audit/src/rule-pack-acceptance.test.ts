@@ -655,3 +655,58 @@ describe('ai-policy-consistency (#56 C-cases)', () => {
     }
   });
 });
+
+describe('llms-txt deployment e2e (#57 Phase 2)', () => {
+  const MINIMAL = '# Name\n\n> Summary here.\n\n## Docs\n\n- [a](https://example.com/a)\n';
+  const llmsRoute = (body: string, contentType = 'text/markdown'): FakeRoute => ({ status: 200, contentType, body });
+  const llmsIssues = (report: Awaited<ReturnType<typeof audit>>) =>
+    report.pages.flatMap((p) => p.issues).filter((i) => i.ruleId === 'llms-txt');
+
+  it('HTML catch-all served as HTML', async () => {
+    const report = await audit(
+      { [`${ORIGIN}/llms.txt`]: llmsRoute(`<!doctype html><html><body>${'x'.repeat(100)}`, 'text/html') },
+      { only: ['llms-txt'] },
+    );
+    const issues = llmsIssues(report);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]!.message).toContain('served as HTML');
+  });
+
+  it('5xx → temporarily unavailable', async () => {
+    const report = await audit({ [`${ORIGIN}/llms.txt`]: { status: 500, passStatus: true } }, { only: ['llms-txt'] });
+    expect(llmsIssues(report)[0]!.message).toContain('temporarily unavailable (HTTP 500)');
+  });
+
+  it('429 → rate limited', async () => {
+    const report = await audit({ [`${ORIGIN}/llms.txt`]: { status: 429, passStatus: true } }, { only: ['llms-txt'] });
+    expect(llmsIssues(report)[0]!.message).toContain('rate limited (HTTP 429)');
+  });
+
+  it('404 → absent', async () => {
+    const report = await audit({}, { only: ['llms-txt'] });
+    expect(llmsIssues(report)[0]!.message).toContain('absent (HTTP 404)');
+  });
+
+  it('minimal valid file → pass, no issue', async () => {
+    // #57 Phase 3: the same-origin link is now checked — route it 200 so the
+    // file (not the link phase) is what passes here.
+    const report = await audit(
+      { [`${ORIGIN}/llms.txt`]: llmsRoute(MINIMAL), [`${ORIGIN}/a`]: { status: 200 } },
+      { only: ['llms-txt'] },
+    );
+    expect(llmsIssues(report)).toEqual([]);
+  });
+
+  it('H2 in preamble reports its line', async () => {
+    const report = await audit(
+      {
+        [`${ORIGIN}/llms.txt`]: llmsRoute(`## S\n\n- [a](https://example.com/a)\n${'pad '.repeat(20)}`),
+        [`${ORIGIN}/a`]: { status: 200 },
+      },
+      { only: ['llms-txt'] },
+    );
+    const issues = llmsIssues(report);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]!.message).toContain('line 1');
+  });
+});

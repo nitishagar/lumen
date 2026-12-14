@@ -16,6 +16,8 @@ export interface CrawlBudgets {
   checkExternal?: boolean;
   /** E1.6: the external-link check's per-run cap (default 200). */
   externalLinkCap?: number;
+  /** #57: the llms.txt link check's per-run cap (call-site default 50). */
+  llmsTxtLinkCap?: number;
 }
 
 /** R3 defaults; the config loader hard-clamps `maxPages` at 10 000. */

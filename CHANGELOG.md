@@ -8,6 +8,21 @@ All notable changes to lumen are documented here. The format follows
 
 ### Added
 
+- **llms.txt v2.1 + Lighthouse parity (#57)**: the `agents`/`understanding`
+  site rule `llms-txt` now judges `/llms.txt` against llmstxt.org v2.1 (pure
+  line parser with 1-based lines for H1/H2-in-preamble, double H1, bad
+  `Base URL:`, bad link syntax and empty sections; `## Optional` is an info
+  note), reports Lighthouse's `llms-txt` verdict as
+  `lighthouse: <verdict> (<reason>)` in `evidence.snippet`, warns on the two
+  common broken deployments (HTML catch-all, robots.txt copy) and notes
+  unexpected content-types. Same-origin links are HEAD-checked within the new
+  `crawl.llmsTxtLinkCap` budget (default 50; cross-origin links need
+  `crawl.checkExternal`), `.md` targets must not return HTML, the top 3
+  subpath `<prefix>/llms.txt` files are probed and reported as covering
+  their prefix, and AI-use policy lines are noted as not machine-readable
+  against the robots matrix. The disclaimer is now evidence-based (Ahrefs
+  97%-no-requests figure, Google Search non-use, Lighthouse coverage).
+
 - **AI policy consistency rule (#56)**: new `agents`/`access` site rule
   `ai-policy-consistency` tabulates all ten AI usage signals (robots groups,
   the `__usage_ai-training` token, Content-Signal, robots + header

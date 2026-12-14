@@ -107,7 +107,7 @@ export const BUILT_IN_RULES: readonly BuiltinSpec[] = [
     make: (s: Severity) => llmsTxt(s),
     kind: 'site',
     agentGroup: 'understanding',
-    specs: [{ name: 'llms.txt', url: 'https://llmstxt.org/', version: 'unversioned', maturity: 'proposal', asOf: '2026-12-14' }],
+    specs: [{ name: 'llms.txt', url: 'https://llmstxt.org/', version: '2.1', maturity: 'proposal', asOf: '2026-12-14' }],
     maps: { lighthouse: ['llms-txt'] },
     gateDefault: false,
   },

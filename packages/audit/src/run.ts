@@ -17,17 +17,17 @@ import { AbortedError } from '@lumen-seo/core';
 import type { Issue, RobotsPolicy, SiteAuditReport } from '@lumen-seo/core';
 import { resolveAuditConfig } from './config.js';
 import { crawl } from './crawl/crawler.js';
-import { readBodyCapped } from './crawl/body-reader.js';
 import { normalizeKey } from './crawl/url-normalize.js';
 import type { CrawlGate, CrawledPage } from './crawl/crawler.js';
 import { builtInRuleMetadata, createRuleSet } from './rules/rule-set.js';
 import type { AgentRuleRan } from './report/assemble.js';
-import type { LlmsTxtEvidence, RobotsEvidence, RuleContext, SiteContext, SiteRule, SitemapEvidence } from './types.js';
+import type { LlmsSubpath, LlmsTxtEvidence, RobotsEvidence, RuleContext, SiteContext, SiteRule, SitemapEvidence } from './types.js';
 import { AI_USER_AGENTS } from './data/ai-user-agents.js';
 import { SCHEMA_REQUIRED_PROPS_VERSION } from './rules/integrity.js';
 import { robotsGate } from './crawl/robots-policy.js';
 import { RateLimiter } from './crawl/rate-limiter.js';
 import { discoverSitemaps } from './crawl/sitemap.js';
+import { collectLlmsLinks, fetchLlmsTxt, pickSubpathPrefixes, probeUrls } from './llms-evidence.js';
 import { fetchTdmrep } from './tdmrep.js';
 import type { TdmrepEvidence } from './tdmrep.js';
 import { assembleReport } from './report/assemble.js';
@@ -131,10 +131,35 @@ export const runSiteAudit = async (
   // evidence; issues attribute to the SEED page's row (FR-3: scoring
   // semantics unchanged). Fetch-needing evidence (llms.txt) is collected
   // HERE, next to the limiter/deps the rules never see.
-  let llmsTxtEvidence: LlmsTxtEvidence = { body: null, outcome: 'skipped' };
+  let llmsTxtEvidence: LlmsTxtEvidence = { body: null, outcome: 'skipped', status: null, contentType: null, finalUrl: null };
   if (siteRulesWanted(ruleSet, 'llms-txt')) {
     llmsTxtEvidence = await fetchLlmsTxt(seed, deps, limiter, signal);
-    if (llmsTxtEvidence.outcome === 'fetch_failed' && signal?.aborted === true) {
+    // #57 Phase 3 (I6): the bounded link phase runs on any fetched body
+    // (ok / redirect / oversized prefix) — links in hand are checkable.
+    if (llmsTxtEvidence.body !== null) {
+      const { checked, unchecked } = await collectLlmsLinks(llmsTxtEvidence.body, {
+        seed,
+        finalUrl: llmsTxtEvidence.finalUrl,
+        cap: resolved.crawl.llmsTxtLinkCap ?? 50,
+        checkExternal: resolved.crawl.checkExternal === true,
+        deps,
+        limiter,
+        signal,
+      });
+      llmsTxtEvidence = { ...llmsTxtEvidence, linkChecks: checked, linksUnchecked: unchecked };
+    }
+    // #57 Phase 3 (I7): subpath probes, independent of the root outcome.
+    const prefixes = pickSubpathPrefixes(result.pages);
+    if (prefixes.length > 0) {
+      const subpaths: LlmsSubpath[] = [];
+      for (const prefix of prefixes) {
+        if (signal?.aborted === true) break;
+        const path = `/${prefix}/llms.txt`;
+        subpaths.push({ prefix, path, evidence: await fetchLlmsTxt(seed, deps, limiter, signal, path) });
+      }
+      llmsTxtEvidence = { ...llmsTxtEvidence, subpaths };
+    }
+    if (signal?.aborted === true) {
       warnings.push('llms_txt_check_aborted');
     }
   }
@@ -214,6 +239,8 @@ const emptyAbortedReport = (
  * The opt-in external-link check (E1.6): one HEAD per unique external link
  * (GET on 405), per-host paced through the SAME limiter, capped. Outcomes
  * only — the judgment lives in the rule. Politeness is why this is opt-in.
+ * #57 Phase 3: the probing loop is the shared `probeUrls` helper (behavior
+ * identical — outcomes stay prefix-aligned with targets, so `pageUrl` zips).
  */
 const fetchExternalLinks = async (
   result: { pages: readonly CrawledPage[] },
@@ -233,49 +260,19 @@ const fetchExternalLinks = async (
       targets.push({ url: key, pageUrl: page.url });
     }
   }
-  const outcomes: { url: string; pageUrl: string; status: number | null; error?: string }[] = [];
-  for (const t of targets) {
-    try {
-      await limiter.waitForTurn(new URL(t.url).host, signal);
-    } catch {
-      break; // abort — abandon the rest of the check
-    }
-    try {
-      let res = await deps.fetcher.fetch(new URL(t.url), { method: 'HEAD', redirect: 'manual', signal });
-      if (res.status === 405) res = await deps.fetcher.fetch(new URL(t.url), { method: 'GET', redirect: 'manual', signal });
-      outcomes.push({ url: t.url, pageUrl: t.pageUrl, status: res.status });
-    } catch (e) {
-      if (signal?.aborted === true) break;
-      outcomes.push({ url: t.url, pageUrl: t.pageUrl, status: null, error: e instanceof Error ? e.name : 'fetch failed' });
-    }
-  }
-  return outcomes;
+  const outcomes = await probeUrls(targets, { deps, limiter, signal });
+  return outcomes.map((o, i) => ({
+    url: o.url,
+    pageUrl: targets[i]!.pageUrl,
+    status: o.status,
+    ...(o.error === undefined ? {} : { error: o.error }),
+  }));
 };
 
 /** Whether any site rule that needs llms.txt evidence is enabled (avoids a pointless fetch). */
 /** #56: per-evidence predicate — fetch a site evidence file only when its rule runs. */
 const siteRulesWanted = (ruleSet: { siteRules: readonly { id: string }[] }, id: string): boolean =>
   ruleSet.siteRules.some((r) => r.id === id);
-
-/** One bounded, robots-polite same-origin GET of /llms.txt (E1.7 FR-2). */
-const fetchLlmsTxt = async (
-  seed: URL,
-  deps: CrawlerDeps,
-  limiter: RateLimiter,
-  signal: AbortSignal | undefined,
-): Promise<LlmsTxtEvidence> => {
-  try {
-    await limiter.waitForTurn(seed.host, signal);
-    const res = await deps.fetcher.fetch(new URL('/llms.txt', seed), { redirect: 'manual', signal });
-    if (res.status === 404) return { body: null, outcome: 'absent' };
-    if (res.status < 200 || res.status >= 300) return { body: null, outcome: 'fetch_failed' };
-    const { text, oversized } = await readBodyCapped(res, 2_000_000, { keepPartial: true });
-    if (oversized) return { body: text, outcome: 'fetch_failed' };
-    return { body: text, outcome: 'ok' };
-  } catch {
-    return { body: null, outcome: 'fetch_failed' };
-  }
-};
 
 /** Run site rules with per-rule isolation (a throw counts into ruleErrors, run continues). */
 const runSiteRules = (

@@ -58,11 +58,12 @@ const CRAWL_KEYS = [
   'allowPrivateHosts',
   'checkExternal',
   'externalLinkCap',
+  'llmsTxtLinkCap',
 ] as const;
 
 type CrawlKey = (typeof CRAWL_KEYS)[number];
 /** The numeric budget keys — `allowPrivateHosts` is a validated string array, handled separately. */
-type NumericCrawlKey = Exclude<CrawlKey, 'allowPrivateHosts' | 'checkExternal' | 'externalLinkCap'>;
+type NumericCrawlKey = Exclude<CrawlKey, 'allowPrivateHosts' | 'checkExternal' | 'externalLinkCap' | 'llmsTxtLinkCap'>;
 
 const HISTORY_KEYS = ['maxGenerations'] as const;
 
@@ -212,6 +213,14 @@ const resolveConfig = (root: Record<string, unknown>): ResolvedConfig => {
               continue;
             }
             crawl.externalLinkCap = n;
+            continue;
+          }
+          if (k === 'llmsTxtLinkCap') {
+            if (typeof n !== 'number' || !Number.isInteger(n) || n < 1) {
+              details.push({ path: 'crawl.llmsTxtLinkCap', message: 'must be an integer >= 1' });
+              continue;
+            }
+            crawl.llmsTxtLinkCap = n;
             continue;
           }
           if (k === 'allowPrivateHosts') {

@@ -73,10 +73,60 @@ export interface SitemapEvidence {
   readonly outcome: SitemapEvidenceOutcome;
 }
 
-/** Retained /llms.txt evidence (one bounded same-origin fetch, E1.7 FR-2). */
+/** Retained /llms.txt evidence (one bounded same-origin fetch, E1.7 FR-2; #57 extends the outcomes + records). */
 export interface LlmsTxtEvidence {
   readonly body: string | null;
-  readonly outcome: 'ok' | 'absent' | 'fetch_failed' | 'skipped';
+  readonly outcome: 'ok' | 'absent' | 'client_error' | 'rate_limited' | 'server_error' | 'redirect' | 'oversized' | 'fetch_failed' | 'skipped';
+  /** #57: HTTP status of the evidence fetch (null when no response arrived). */
+  readonly status: number | null;
+  /** #57: response content-type (null when no response arrived). */
+  readonly contentType: string | null;
+  /** #57: final URL after the platform's redirect following (null when unfollowed/unknown). */
+  readonly finalUrl: string | null;
+  /** #57: body is a 2 MB prefix (oversized reads). */
+  readonly truncated?: boolean;
+  /** #57: thrown error class name (network/redirect/rate-limit failures). */
+  readonly error?: string;
+  /**
+   * #57 Phase 3: outcomes for the checked llms.txt links (one entry per link
+   * occurrence; a repeated URL shares its single probe outcome across lines).
+   * Undefined = the link phase never ran (old callers) — the rule stays silent.
+   */
+  readonly linkChecks?: readonly LlmsLinkCheck[];
+  /** #57 Phase 3: link occurrences the phase did not probe, with the reason. */
+  readonly linksUnchecked?: readonly LlmsUncheckedLink[];
+  /** #57 Phase 3: subpath `<prefix>/llms.txt` probes (absent subpaths included). */
+  readonly subpaths?: readonly LlmsSubpath[];
+}
+
+/** #57 Phase 3: one checked llms.txt link occurrence (HEAD, GET on 405 or for `.md`). */
+export interface LlmsLinkCheck {
+  readonly url: string;
+  readonly line: number;
+  /** Final status, or null when no response arrived (see `error`). */
+  readonly status: number | null;
+  readonly internal: boolean;
+  /** Response content-type (GET-first `.md` probes only). */
+  readonly contentType?: string | null;
+  /** A `.md` target whose label or body start looks like HTML (GET-first probes). */
+  readonly htmlLike?: boolean;
+  /** Thrown error class name when no response arrived. */
+  readonly error?: string;
+}
+
+/** #57 Phase 3: one unprobed llms.txt link occurrence. */
+export interface LlmsUncheckedLink {
+  readonly url: string;
+  readonly line: number;
+  /** cap = beyond `crawl.llmsTxtLinkCap`; cross-origin = needs `checkExternal`; aborted = the run stopped. */
+  readonly reason: 'cap' | 'cross-origin' | 'aborted';
+}
+
+/** #57 Phase 3: one `<prefix>/llms.txt` probe — the full evidence, judged like the root. */
+export interface LlmsSubpath {
+  readonly prefix: string;
+  readonly path: string;
+  readonly evidence: LlmsTxtEvidence;
 }
 
 /**
@@ -98,6 +148,12 @@ export interface SiteContext {
   readonly tdmrep?: TdmrepEvidence;
   /** #56: seed-page AI signals (absent = seed not checked — never "absent"). */
   readonly seedSignals?: AiPageSignals;
+  /**
+   * #57 D2: explicit false when the seed is robots-disallowed (direct
+   * `checkSite` callers only — `runSiteAudit` throws before site rules run,
+   * so it never sets this). Undefined means allowed/unknown.
+   */
+  readonly seedRobotsAllowed?: boolean;
 }
 
 /** The third rule kind (E1.6 FR-2): once per audit, against the whole-site evidence. */

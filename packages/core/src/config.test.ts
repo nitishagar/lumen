@@ -228,3 +228,22 @@ describe('gate.includeDraftSpecs (#60)', () => {
     expect((err as ConfigError).details[0]?.path).toBe('gate.nope');
   });
 });
+
+describe('crawl.llmsTxtLinkCap (#57)', () => {
+  it('absent ⇒ the key stays undefined (call-site default 50 applies)', async () => {
+    expect((await load(null)).crawl.llmsTxtLinkCap).toBeUndefined();
+    expect((await load('{}')).crawl.llmsTxtLinkCap).toBeUndefined();
+  });
+
+  it('accepts a positive integer', async () => {
+    expect((await load('{"crawl":{"llmsTxtLinkCap":25}}')).crawl.llmsTxtLinkCap).toBe(25);
+  });
+
+  it('rejects 0, non-integers and non-numbers', async () => {
+    for (const bad of ['0', '1.5', '"x"']) {
+      const err = await load(`{"crawl":{"llmsTxtLinkCap":${bad}}}`).catch((e: unknown) => e);
+      expect(err, bad).toBeInstanceOf(ConfigError);
+      expect(((err as ConfigError).details[0]?.path ?? ''), bad).toBe('crawl.llmsTxtLinkCap');
+    }
+  });
+});

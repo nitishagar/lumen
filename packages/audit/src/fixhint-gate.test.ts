@@ -138,7 +138,7 @@ const siteBattery = (): readonly { name: string; ctx: SiteContext }[] => {
   const base = {
     seed: { url: 'https://example.com/', status: 200 },
     sitemapUrls: [],
-    llmsTxt: { body: null, outcome: 'skipped' as const },
+    llmsTxt: { body: null, outcome: 'skipped' as const, status: null, contentType: null, finalUrl: null },
     config: resolveAuditConfig({}),
   };
   return [
@@ -161,6 +161,16 @@ const siteBattery = (): readonly { name: string; ctx: SiteContext }[] => {
     {
       name: 'bypassed-robots',
       ctx: { ...base, robots: { body: null, outcome: 'bypassed' as const }, sitemaps: [] },
+    },
+    {
+      // #57: fires llms-txt with a line-located shape problem.
+      name: 'llms-shape-problem',
+      ctx: {
+        ...base,
+        robots: { body: 'User-agent: *\nAllow: /\n', outcome: 'ok' as const },
+        sitemaps: [],
+        llmsTxt: { body: '# T\n\n## S\n\n- [broken](https://example.com/broken\n', outcome: 'ok' as const, status: 200, contentType: 'text/markdown', finalUrl: null },
+      },
     },
     {
       // #56: fires ai-policy-consistency (summary + C1 info).

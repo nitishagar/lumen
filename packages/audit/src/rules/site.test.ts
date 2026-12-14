@@ -14,7 +14,7 @@ const ctxWith = (robotsBody: string): SiteContext => ({
   robots: { body: robotsBody, outcome: 'ok' },
   sitemaps: [],
   sitemapUrls: [],
-  llmsTxt: { body: null, outcome: 'skipped' },
+  llmsTxt: { body: null, outcome: 'skipped', status: null, contentType: null, finalUrl: null },
   config: resolveAuditConfig({}),
 });
 
