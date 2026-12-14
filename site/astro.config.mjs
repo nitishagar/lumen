@@ -1,4 +1,5 @@
 import { defineConfig } from 'astro/config';
+import process from 'node:process';
 
 // Pages project site under https://nitishagar.github.io/lumen/ — every URL
 // carries the /lumen base (RENAMES.md; BA-1). Static output only: the site
