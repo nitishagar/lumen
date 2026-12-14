@@ -1,0 +1,189 @@
+/**
+ * Seed-page AI signals (#56 H-cases): X-Robots-Tag, Content-Usage and
+ * tdm-reservation headers, robots/Bingbot/tdm meta tags, and JSON-LD
+ * `isAccessibleForFree`. Pure over `(headers, dom)`; the crawler calls it
+ * for the seed page only and the result rides `meta.aiSignals`.
+ */
+import type { CheerioAPI } from 'cheerio';
+import type { UsagePrefs } from '@lumen-seo/core';
+import { parseContentUsageValue } from '@lumen-seo/core';
+
+export interface BingAiSignals {
+  training?: 'allow' | 'disallow';
+  grounding?: 'allow' | 'disallow' | 'disallowextended';
+}
+
+export interface AiPageSignals {
+  /** Raw joined X-Robots-Tag header (absent when the header is absent). */
+  xRobotsTag?: string;
+  /** Lowercased global (agent-less) X-Robots-Tag tokens. */
+  xRobotsTokens: string[];
+  /** Bing-prefixed X-Robots-Tag AI tokens (H1/H2). */
+  bingHeader?: BingAiSignals;
+  /** Parsed Content-Usage response header (H5; P12 combiner input). */
+  contentUsage?: UsagePrefs;
+  contentUsageRaw?: string;
+  /** tdm-reservation header: 0/1, or 'invalid' when present-but-not-0/1 (H6). */
+  tdmHeader?: 0 | 1 | 'invalid';
+  tdmPolicyHeader?: string;
+  /** tdm-reservation meta, same encoding (H6). */
+  tdmMeta?: 0 | 1 | 'invalid';
+  tdmPolicyMeta?: string;
+  /** Lowercased robots-meta tokens (H4/H8). */
+  robotsMetaTokens: string[];
+  /** meta name=Bingbot AI tokens (H3). */
+  bingMeta?: BingAiSignals;
+  /** Normalized JSON-LD `isAccessibleForFree` (H7; absent when unstated). */
+  isAccessibleForFree?: boolean;
+}
+
+/** Directives that are never an agent prefix in X-Robots-Tag parsing. */
+const TAG_DIRECTIVES: ReadonlySet<string> = new Set([
+  'noindex', 'nofollow', 'noarchive', 'nosnippet', 'noimageindex', 'notranslate',
+  'noai', 'noimageai', 'noml', 'index', 'follow', 'archive',
+  'unavailable_after', 'max-image-preview', 'max-video-preview', 'max-snippet',
+]);
+
+const parseBingPair = (target: BingAiSignals, directive: string, value: string): void => {
+  const v = value.trim().toLowerCase();
+  if (directive === 'ai-training' && (v === 'allow' || v === 'disallow')) target.training = v;
+  else if (directive === 'ai-grounding' && (v === 'allow' || v === 'disallow' || v === 'disallowextended')) {
+    target.grounding = v;
+  }
+};
+
+/** `Bingbot: ai-training:disallow` → agent + directive + value (H1/H2). */
+const parseTagToken = (
+  token: string,
+): { agent: string | null; directive: string; value: string } => {
+  const parts = token.split(':').map((p) => p.trim());
+  const head = (parts[0] ?? '').toLowerCase();
+  if (parts.length >= 2 && head !== '' && !TAG_DIRECTIVES.has(head)) {
+    return { agent: head, directive: (parts[1] ?? '').toLowerCase(), value: parts.slice(2).join(':') };
+  }
+  return { agent: null, directive: head, value: parts.slice(1).join(':') };
+};
+
+const parseReservation = (raw: string | null): 0 | 1 | 'invalid' | undefined => {
+  if (raw === null) return undefined;
+  const trimmed = raw.trim();
+  if (trimmed === '0') return 0;
+  if (trimmed === '1') return 1;
+  return 'invalid';
+};
+
+const metaContents = (dom: CheerioAPI, name: string): string[] => {
+  const out: string[] = [];
+  dom(`meta[name="${name}" i]`).each((_, el) => {
+    const content = dom(el).attr('content');
+    if (content !== undefined) out.push(content);
+  });
+  return out;
+};
+
+const firstStatedFree = (value: unknown): boolean | undefined => {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') {
+    if (value.toLowerCase() === 'false') return false;
+    if (value.toLowerCase() === 'true') return true;
+  }
+  return undefined;
+};
+
+/** First stated `isAccessibleForFree` across JSON-LD blocks (document order, H7). */
+const jsonLdFree = (dom: CheerioAPI): boolean | undefined => {
+  const scripts = dom('script[type="application/ld+json"]');
+  for (let i = 0; i < scripts.length; i++) {
+    const text = dom(scripts[i]).text();
+    if (text.trim() === '') continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      continue;
+    }
+    const candidates = Array.isArray(parsed) ? parsed : [parsed];
+    for (const candidate of unwrapGraph(candidates)) {
+      if (typeof candidate === 'object' && candidate !== null && 'isAccessibleForFree' in candidate) {
+        const stated = firstStatedFree((candidate as Record<string, unknown>).isAccessibleForFree);
+        if (stated !== undefined) return stated;
+      }
+    }
+  }
+  return undefined;
+};
+
+const unwrapGraph = (candidates: readonly unknown[]): readonly unknown[] => {
+  const out: unknown[] = [];
+  for (const candidate of candidates) {
+    out.push(candidate);
+    if (typeof candidate === 'object' && candidate !== null && Array.isArray((candidate as Record<string, unknown>)['@graph'])) {
+      out.push(...((candidate as Record<string, unknown>)['@graph'] as readonly unknown[]));
+    }
+  }
+  return out;
+};
+
+export const extractAiSignals = (headers: Headers, dom: CheerioAPI): AiPageSignals => {
+  const signals: AiPageSignals = { xRobotsTokens: [], robotsMetaTokens: [] };
+
+  const tagRaw = headers.get('x-robots-tag');
+  if (tagRaw !== null) {
+    signals.xRobotsTag = tagRaw;
+    for (const token of tagRaw.split(',')) {
+      const trimmed = token.trim();
+      if (trimmed === '') continue;
+      const parsed = parseTagToken(trimmed);
+      if (parsed.agent === 'bingbot') {
+        signals.bingHeader ??= {};
+        parseBingPair(signals.bingHeader, parsed.directive, parsed.value);
+      } else if (parsed.agent === null) {
+        if (parsed.directive !== '' && !signals.xRobotsTokens.includes(parsed.directive)) {
+          signals.xRobotsTokens.push(parsed.directive);
+        }
+      }
+      // Other agents' tokens are out of scope (kept verbatim in xRobotsTag).
+    }
+  }
+
+  const usageRaw = headers.get('content-usage');
+  if (usageRaw !== null) {
+    signals.contentUsageRaw = usageRaw;
+    signals.contentUsage = parseContentUsageValue(usageRaw, 0).prefs;
+  }
+
+  const tdmHeader = parseReservation(headers.get('tdm-reservation'));
+  if (tdmHeader !== undefined) signals.tdmHeader = tdmHeader;
+  const tdmPolicyHeader = headers.get('tdm-policy');
+  if (tdmPolicyHeader !== null && tdmPolicyHeader.trim() !== '') signals.tdmPolicyHeader = tdmPolicyHeader.trim();
+
+  const tdmMetas = metaContents(dom, 'tdm-reservation');
+  if (tdmMetas.length > 0) {
+    const stated = parseReservation(tdmMetas[0]!);
+    if (stated !== undefined) signals.tdmMeta = stated;
+  }
+  const tdmPolicyMetas = metaContents(dom, 'tdm-policy');
+  if (tdmPolicyMetas.length > 0 && tdmPolicyMetas[0]!.trim() !== '') signals.tdmPolicyMeta = tdmPolicyMetas[0]!.trim();
+
+  for (const content of metaContents(dom, 'robots')) {
+    for (const token of content.split(',')) {
+      const trimmed = token.trim().toLowerCase();
+      if (trimmed !== '' && !signals.robotsMetaTokens.includes(trimmed)) signals.robotsMetaTokens.push(trimmed);
+    }
+  }
+
+  for (const content of metaContents(dom, 'bingbot')) {
+    for (const token of content.split(',')) {
+      const pair = token.split(':').map((p) => p.trim().toLowerCase());
+      if (pair.length >= 2) {
+        signals.bingMeta ??= {};
+        parseBingPair(signals.bingMeta, pair[0]!, pair.slice(1).join(':'));
+      }
+    }
+  }
+
+  const free = jsonLdFree(dom);
+  if (free !== undefined) signals.isAccessibleForFree = free;
+
+  return signals;
+};

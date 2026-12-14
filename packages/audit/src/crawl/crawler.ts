@@ -29,6 +29,8 @@ import type {
   StopReason,
 } from '../types.js';
 import { extractLinks } from './links.js';
+import type { AiPageSignals } from '../rules/ai-signals.js';
+import { extractAiSignals } from '../rules/ai-signals.js';
 import { Frontier } from './frontier.js';
 import type { FrontierEntry } from './frontier.js';
 import { fetchPage } from './fetch-page.js';
@@ -48,7 +50,7 @@ export interface CrawledPage {
   robotsAllowed: boolean;
   depth: number;
   /** E1.6 C2: retained meta signals (noindex/canonical) for integrity rules. */
-  meta?: { noindex?: boolean; canonicalHref?: string };
+  meta?: { noindex?: boolean; canonicalHref?: string; aiSignals?: AiPageSignals };
   skipped?: { reason: SkipReason };
   title?: string;
   /**
@@ -144,7 +146,10 @@ export const crawl = async (o: CrawlOptions): Promise<CrawlResult> => {
   };
 
   /** E1.6 C2: the two meta signals integrity rules need (DOM is not retained). */
-  const metaOf = (dom: CheerioAPI): { noindex?: boolean; canonicalHref?: string; hreflang?: { lang: string; href: string }[] } | undefined => {
+  const metaOf = (
+    dom: CheerioAPI,
+    seedHeaders?: Headers,
+  ): { noindex?: boolean; canonicalHref?: string; hreflang?: { lang: string; href: string }[]; aiSignals?: AiPageSignals } | undefined => {
     const metaContent = dom('meta[name="robots"]').attr('content');
     const headerNoindex = [...dom('meta[http-equiv="X-Robots-Tag" i]')].some((el) =>
       /(^|,)\s*noindex\s*(,|$)/i.test(dom(el).attr('content') ?? ''),
@@ -158,11 +163,16 @@ export const crawl = async (o: CrawlOptions): Promise<CrawlResult> => {
         hreflang.push({ lang: dom(el).attr('hreflang') ?? '', href: dom(el).attr('href') ?? '' });
       }
     });
-    if (!noindex && canonicalHref === undefined && hreflang.length === 0) return undefined;
+    // #56: seed-page AI signals ride `meta.aiSignals` (seed HTML only — other
+    // pages pass no headers). Always present on the seed so the policy rule
+    // can tell "checked, nothing found" from "seed not checked".
+    const aiSignals = seedHeaders === undefined ? undefined : extractAiSignals(seedHeaders, dom);
+    if (!noindex && canonicalHref === undefined && hreflang.length === 0 && aiSignals === undefined) return undefined;
     return {
       ...(noindex ? { noindex: true } : {}),
       ...(canonicalHref !== undefined ? { canonicalHref } : {}),
       ...(hreflang.length > 0 ? { hreflang } : {}),
+      ...(aiSignals === undefined ? {} : { aiSignals }),
     };
   };
 
@@ -287,7 +297,8 @@ export const crawl = async (o: CrawlOptions): Promise<CrawlResult> => {
       depth: entry.depth,
       title: dom('title').first().text() || undefined,
       bodyHash,
-      meta: metaOf(dom),
+      // #56: the real seed only (entry.key === seedKey), not sitemap-seeded depth-0 pages.
+      meta: metaOf(dom, entry.key === seedKey ? pageContext.headers : undefined),
       issues,
       outLinks,
       ...(redirected ? { redirectChain: [entry.key, finalUrlHref] } : {}),

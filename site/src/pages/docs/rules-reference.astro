@@ -36,7 +36,7 @@ const rules: readonly Rule[] = [
   { id: 'canonical-target-invalid', severity: 'error', categories: ['links', 'integrity'], fires: 'a canonical target fetched this run is non-200, redirects, noindex, or cross-host (an unfetched target is reported unknown, never judged)' },
   { id: 'sitemap-invalid', severity: 'warning', categories: ['technical', 'integrity'], fires: 'retained sitemap evidence is malformed, claims >50k URLs, lists a wrong host, or exceeds lumen\'s 2 MB evidence cap' },
   { id: 'sitemap-url-nonindexable', severity: 'warning', categories: ['integrity'], fires: 'sitemap URLs sampled in this crawl return non-200, noindex, or redirect elsewhere (the sample size is stated)' },
-  { id: 'robots-invalid', severity: 'warning', categories: ['technical', 'integrity'], fires: 'unknown robots.txt directives, an accidental blanket Disallow: / on a public target, or a declared sitemap that failed to fetch' },
+  { id: 'robots-invalid', severity: 'warning', categories: ['technical', 'integrity'], fires: 'unknown robots.txt directives, malformed Content-Signal / Content-Usage / License / Agentmap lines, an accidental blanket Disallow: / on a public target, or a declared sitemap that failed to fetch' },
   { id: 'hreflang-reciprocity', severity: 'warning', categories: ['meta', 'integrity'], fires: 'hreflang present but defective: invalid codes, missing self-reference, or missing return tags (among crawled pages)' },
   { id: 'orphan-page', severity: 'info', categories: ['integrity'], fires: 'a sitemap URL no crawled page links to (only when the crawl completed)' },
   { id: 'broken-external-link', severity: 'warning', categories: ['links', 'integrity'], fires: 'OPT-IN (crawl.checkExternal): an external link returns 404/410/5xx or no response (HEAD, GET on 405; per-host paced; capped at 200 — the cap is reported)' },
@@ -47,6 +47,7 @@ const rules: readonly Rule[] = [
   { id: 'ai-crawler-access', severity: 'info', categories: ['agents'], fires: 'always (site rule) — reports the robots.txt matrix for the versioned AI user-agent data file (34 tokens + the __usage_ai-training preference signal); full matrix in structured evidence, rendered as a table; never recommends a training policy' },
   { id: 'llms-txt', severity: 'info', categories: ['agents'], fires: 'always (site rule) — checks /llms.txt presence and llmstxt.org shape (a proposal with unproven impact)' },
   { id: 'content-in-raw-html', severity: 'warning', categories: ['agents'], fires: 'SPA-shell signature with few visible words in the server HTML (HEURISTIC — primary content probably needs JavaScript)' },
+  { id: 'ai-policy-consistency', severity: 'info', categories: ['agents'], fires: 'always (site rule) — tabulates every AI usage signal (robots groups, shared training token, Content-Signal, Content-Usage, Bing tags, TDMRep, page tokens, JSON-LD) and flags contradictions as warnings; never recommends a policy' },
 ];
 
 const sevBadge: Record<Rule['severity'], string> = {
@@ -77,13 +78,13 @@ const incompleteExample = `{
   toc={[
     { id: 'severity', label: 'Severity model' },
     { id: 'scoring', label: 'Scoring' },
-    { id: 'rules', label: 'The 36 rules' },
+    { id: 'rules', label: 'The 37 rules' },
     { id: 'overrides', label: 'Overrides' },
     { id: 'examples', label: 'Issue + incomplete reports' },
   ]}
 >
   <p>
-    lumen’s audit engine ships 36 built-in rules across meta, content, links,
+    lumen’s audit engine ships 37 built-in rules across meta, content, links,
     technical, performance, accessibility and social categories. Rules are
     small, evidence-first, and plugin-shaped — the audit engine accepts
     additional rules via the plugin registry.
@@ -115,7 +116,7 @@ const incompleteExample = `{
     was actually audited scores 0 — honest, not generous.
   </p>
 
-  <h2 id="rules">The 36 rules</h2>
+  <h2 id="rules">The 37 rules</h2>
   <table>
     <thead>
       <tr><th scope="col">Rule id</th><th scope="col">Default</th><th scope="col">Categories</th><th scope="col">Fires when</th></tr>

@@ -162,6 +162,15 @@ const siteBattery = (): readonly { name: string; ctx: SiteContext }[] => {
       name: 'bypassed-robots',
       ctx: { ...base, robots: { body: null, outcome: 'bypassed' as const }, sitemaps: [] },
     },
+    {
+      // #56: fires ai-policy-consistency (summary + C1 info).
+      name: 'ai-signal-no-shared',
+      ctx: {
+        ...base,
+        robots: { body: 'User-agent: *\nAllow: /\nContent-Signal: ai-train=no\n', outcome: 'ok' as const },
+        sitemaps: [],
+      },
+    },
   ];
 };
 

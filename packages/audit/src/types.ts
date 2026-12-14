@@ -8,6 +8,8 @@
  */
 import { LumenError } from '@lumen-seo/core';
 import type { AuditRule, CrawlBudgets, Fetcher, Issue, Severity } from '@lumen-seo/core';
+import type { AiPageSignals } from './rules/ai-signals.js';
+import type { TdmrepEvidence } from './tdmrep.js';
 
 /** Exactly one terminal state per run (A5). */
 export type StopReason = 'completed' | 'aborted' | 'time_budget' | 'page_budget';
@@ -92,6 +94,10 @@ export interface SiteContext {
   readonly llmsTxt: LlmsTxtEvidence;
   readonly config: ResolvedAuditConfig;
   signal?: AbortSignal;
+  /** #56: retained TDMRep evidence (absent on older callers — treat as skipped). */
+  readonly tdmrep?: TdmrepEvidence;
+  /** #56: seed-page AI signals (absent = seed not checked — never "absent"). */
+  readonly seedSignals?: AiPageSignals;
 }
 
 /** The third rule kind (E1.6 FR-2): once per audit, against the whole-site evidence. */
@@ -127,6 +133,8 @@ export interface CrawlIndexEntry {
     canonicalHref?: string;
     /** E1.6 hreflang-reciprocity: retained per-page hreflang pairs. */
     hreflang?: readonly { lang: string; href: string }[];
+    /** #56: seed-page AI signals (seed HTML pages only). */
+    aiSignals?: AiPageSignals;
   };
 }
 
@@ -153,6 +161,7 @@ export interface CrawlIndex {
     noindex?: boolean;
     canonicalHref?: string;
     hreflang?: readonly { lang: string; href: string }[];
+    aiSignals?: AiPageSignals;
   } | undefined;
 }
 

@@ -111,4 +111,19 @@ export { robotsMatrix } from './robots.js';
 export type { RobotsMatrixRow } from './robots.js';
 export { SHARED_TRAINING_TOKEN, robotsMatrixDetailed } from './robots.js';
 export type { RobotsMatchedGroup, RobotsMatrixDetailedRow, RobotsMatrixToken, TrainingPreference } from './robots.js';
+export { combineUsagePrefs, effectiveContentUsage, parseContentUsageValue, parseRobotsExtensions, parseStructuredDictionary } from './robots-ext.js';
+export type {
+  ContentSignalKey,
+  ContentSignalUnknown,
+  ContentSignalValue,
+  ContentUsageCategory,
+  ContentUsageLineResult,
+  ContentUsageValue,
+  RobotsExtensionFileEntry,
+  RobotsExtensionGroup,
+  RobotsExtensionNote,
+  RobotsExtensions,
+  StructuredMember,
+  UsagePrefs,
+} from './robots-ext.js';
 export const packageName = '@lumen-seo/core';

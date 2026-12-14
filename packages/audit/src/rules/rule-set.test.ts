@@ -225,17 +225,17 @@ describe('rule-set configuration (I2)', () => {
     expect(computeIgnoredRuleIds(rules, false, ['title-missing'])).toEqual(['llms-txt']);
   });
 
-  it('#60: --only agents runs exactly the three agent rules', () => {
+  it('#60: --only agents runs exactly the agent rules', () => {
     const rs = createRuleSet(resolveAuditConfig({ only: ['agents'] }));
     const ids = [...rs.pageRules, ...rs.crawlRules, ...rs.siteRules].map((r) => r.id).sort();
-    expect(ids).toEqual(['ai-crawler-access', 'content-in-raw-html', 'llms-txt']);
+    expect(ids).toEqual(['ai-crawler-access', 'ai-policy-consistency', 'content-in-raw-html', 'llms-txt']);
     expect(rs.deprecatedCategoryUses).toEqual([]);
   });
 
-  it('#60: --only ai-search runs the same three rules and records the alias use', () => {
+  it('#60: --only ai-search runs the same rules and records the alias use', () => {
     const rs = createRuleSet(resolveAuditConfig({ only: ['ai-search'] }));
     const ids = [...rs.pageRules, ...rs.crawlRules, ...rs.siteRules].map((r) => r.id).sort();
-    expect(ids).toEqual(['ai-crawler-access', 'content-in-raw-html', 'llms-txt']);
+    expect(ids).toEqual(['ai-crawler-access', 'ai-policy-consistency', 'content-in-raw-html', 'llms-txt']);
     expect(rs.deprecatedCategoryUses).toEqual(['ai-search']);
   });
 
@@ -255,7 +255,7 @@ describe('rule-set configuration (I2)', () => {
   it('#60: every agent rule declares ≥1 spec with maturity + URL', () => {
     const meta = builtInRuleMetadata();
     const agents = meta.filter((m) => m.categories.includes('agents'));
-    expect(agents.map((m) => m.id).sort()).toEqual(['ai-crawler-access', 'content-in-raw-html', 'llms-txt']);
+    expect(agents.map((m) => m.id).sort()).toEqual(['ai-crawler-access', 'ai-policy-consistency', 'content-in-raw-html', 'llms-txt']);
     for (const m of agents) {
       expect(m.specs?.length ?? 0, m.id).toBeGreaterThanOrEqual(1);
       for (const s of m.specs ?? []) {

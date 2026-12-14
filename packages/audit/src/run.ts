@@ -28,6 +28,8 @@ import { SCHEMA_REQUIRED_PROPS_VERSION } from './rules/integrity.js';
 import { robotsGate } from './crawl/robots-policy.js';
 import { RateLimiter } from './crawl/rate-limiter.js';
 import { discoverSitemaps } from './crawl/sitemap.js';
+import { fetchTdmrep } from './tdmrep.js';
+import type { TdmrepEvidence } from './tdmrep.js';
 import { assembleReport } from './report/assemble.js';
 import type { AuditConfig, CrawlIndex, CrawlerDeps, CrawlRule, ResolvedAuditConfig } from './types.js';
 import { LumenSeedDisallowedError } from './types.js';
@@ -130,10 +132,18 @@ export const runSiteAudit = async (
   // semantics unchanged). Fetch-needing evidence (llms.txt) is collected
   // HERE, next to the limiter/deps the rules never see.
   let llmsTxtEvidence: LlmsTxtEvidence = { body: null, outcome: 'skipped' };
-  if (siteRulesWanted(ruleSet, resolved)) {
+  if (siteRulesWanted(ruleSet, 'llms-txt')) {
     llmsTxtEvidence = await fetchLlmsTxt(seed, deps, limiter, signal);
     if (llmsTxtEvidence.outcome === 'fetch_failed' && signal?.aborted === true) {
       warnings.push('llms_txt_check_aborted');
+    }
+  }
+  // #56: TDMRep evidence is fetched only when the policy rule runs.
+  let tdmrepEvidence: TdmrepEvidence = { outcome: 'skipped' };
+  if (siteRulesWanted(ruleSet, 'ai-policy-consistency')) {
+    tdmrepEvidence = await fetchTdmrep(seed, deps, limiter, signal);
+    if (tdmrepEvidence.outcome === 'fetch_failed' && signal?.aborted === true) {
+      warnings.push('tdmrep_check_aborted');
     }
   }
   // #60: deprecated `--only` category aliases are recorded in the report.
@@ -157,6 +167,9 @@ export const runSiteAudit = async (
     llmsTxt: llmsTxtEvidence,
     config: resolved,
     signal,
+    tdmrep: tdmrepEvidence,
+    // #56: the seed page's retained AI signals (undefined = seed not checked).
+    seedSignals: result.pages.find((p) => p.url === normalizeKey(seed))?.meta?.aiSignals,
   }, ruleErrors, warnings);
   attributeSiteIssues(result.pages, siteIssues, seed, warnings);
 
@@ -240,8 +253,9 @@ const fetchExternalLinks = async (
 };
 
 /** Whether any site rule that needs llms.txt evidence is enabled (avoids a pointless fetch). */
-const siteRulesWanted = (ruleSet: { siteRules: readonly { id: string }[] }, _resolved: ResolvedAuditConfig): boolean =>
-  ruleSet.siteRules.some((r) => r.id === 'llms-txt');
+/** #56: per-evidence predicate — fetch a site evidence file only when its rule runs. */
+const siteRulesWanted = (ruleSet: { siteRules: readonly { id: string }[] }, id: string): boolean =>
+  ruleSet.siteRules.some((r) => r.id === id);
 
 /** One bounded, robots-polite same-origin GET of /llms.txt (E1.7 FR-2). */
 const fetchLlmsTxt = async (

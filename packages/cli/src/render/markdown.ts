@@ -4,7 +4,7 @@
  * `$GITHUB_STEP_SUMMARY`.
  */
 import type { BaselineDiff } from '@lumen-seo/audit';
-import { builtInRuleMetadata, isAiCrawlerMatrixDetails } from '@lumen-seo/audit';
+import { builtInRuleMetadata, isAiCrawlerMatrixDetails, isAiPolicySourcesDetails } from '@lumen-seo/audit';
 import type { SiteAuditReport } from '@lumen-seo/core';
 
 export interface MarkdownOptions {
@@ -79,6 +79,20 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
           : r.obeysRobots;
       lines.push(
         `| ${cell(r.token)} | ${cell(r.vendor)} | ${cell(r.purpose)} | ${r.allowed ? 'allowed' : 'blocked'} | ${cell(r.matchedGroup)} | ${cell(obeys)} |`,
+      );
+    }
+  }
+  // #56: the AI usage-sources table (older reports without details render as before).
+  const policyDetails = report.pages
+    .flatMap((p) => p.issues)
+    .map((i) => i.evidence.details)
+    .find(isAiPolicySourcesDetails);
+  if (policyDetails !== undefined) {
+    const cell = (s: string): string => s.replace(/\|/g, '\\|');
+    lines.push('', '### AI usage signals', '', '| Source | Scope | Training | Search | Grounding | Maturity | Honored by |', '|---|---|---|---|---|---|---|');
+    for (const r of policyDetails.sources) {
+      lines.push(
+        `| ${cell(r.source)} | ${cell(r.scope)} | ${cell(r.train)} | ${cell(r.search)} | ${cell(r.grounding)} | ${cell(r.maturity)} | ${cell(r.honoredBy)} |`,
       );
     }
   }

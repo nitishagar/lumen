@@ -13,6 +13,7 @@ import { brokenInternalLink, duplicateContent, redirectChain } from './links.js'
 import { ogTagsMissing } from './social.js';
 import { robotsInvalid, sitemapInvalid } from './site.js';
 import { aiCrawlerAccess, llmsTxt } from './ai-search.js';
+import { aiPolicyConsistency } from './ai-policy.js';
 import { contentInRawHtml, metaRefreshRedirect, securityHeaders, structuredDataInvalid, structuredDataRequiredProps, thinContent, twitterCardMissing } from './integrity.js';
 import { brokenExternalLink, canonicalTargetInvalid, hreflangReciprocity, orphanPage, sitemapUrlNonindexable } from './integrity-crawl.js';
 import type { CrawlRule, ResolvedAuditConfig, ResolvedThresholds, SiteRule } from '../types.js';
@@ -109,6 +110,23 @@ export const BUILT_IN_RULES: readonly BuiltinSpec[] = [
     specs: [{ name: 'llms.txt', url: 'https://llmstxt.org/', version: 'unversioned', maturity: 'proposal', asOf: '2026-12-14' }],
     maps: { lighthouse: ['llms-txt'] },
     gateDefault: false,
+  },
+  {
+    id: 'ai-policy-consistency',
+    defaultSeverity: 'info',
+    categories: ['agents'],
+    make: (s: Severity) => aiPolicyConsistency(s),
+    kind: 'site',
+    agentGroup: 'access',
+    specs: [
+      { name: 'Cloudflare Content Signals', url: 'https://blog.cloudflare.com/content-signals-policy/', version: '2025-09-24', maturity: 'vendor-convention', asOf: '2026-12-14' },
+      { name: 'draft-ietf-aipref-vocab', url: 'https://www.ietf.org/archive/id/draft-ietf-aipref-vocab-07.txt', version: 'draft-07', maturity: 'ietf-draft', asOf: '2026-12-14' },
+      { name: 'draft-ietf-aipref-attach', url: 'https://www.ietf.org/archive/id/draft-ietf-aipref-attach-05.html', version: 'draft-05', maturity: 'ietf-draft', asOf: '2026-12-14' },
+      { name: 'TDMRep', url: 'https://w3c.github.io/cg-reports/tdmrep/CG-FINAL-tdmrep-20240510/', version: 'CG-FINAL-20240510', maturity: 'w3c-cg-draft', asOf: '2026-12-14' },
+      { name: 'Bing page-level AI controls', url: 'https://blogs.bing.com/search/2026/10/your-content-your-choice-clearer-preferences-for-training-and-grounding/', version: '2026-10-30', maturity: 'vendor-convention', asOf: '2026-12-14' },
+    ],
+    maps: { cloudflare: ['Content Signals'] },
+    gateDefault: true,
   },
 ];
 

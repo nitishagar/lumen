@@ -1,0 +1,84 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import { u } from '../../utils/site';
+
+const signals = [
+  { source: 'robots.txt groups', where: 'site', says: 'which AI bots are blocked, per training / search / grounding purpose', maturity: 'vendor convention' },
+  { source: 'shared training token', where: 'site', says: 'the __usage_ai-training group preference: support, oppose, or unset', maturity: 'IETF draft' },
+  { source: 'Content-Signal', where: 'site', says: 'Cloudflare line: search / ai-input / ai-train as yes or no', maturity: 'vendor convention' },
+  { source: 'Content-Usage (robots.txt)', where: 'site', says: 'AIPREF statements: train-ai / search as y or n, optionally path-scoped', maturity: 'IETF draft' },
+  { source: 'Content-Usage (header)', where: 'page (seed)', says: 'the same AIPREF statement as an HTTP response header', maturity: 'IETF draft' },
+  { source: 'Bing page tags', where: 'page (seed)', says: 'ai-training and ai-grounding allow/disallow, via meta or X-Robots-Tag', maturity: 'vendor convention' },
+  { source: 'TDMRep (file)', where: 'site', says: '/.well-known/tdmrep.json reservation (0/1) for the seed path', maturity: 'W3C CG report' },
+  { source: 'TDMRep (page tags)', where: 'page (seed)', says: 'tdm-reservation header/meta (meta beats header beats file)', maturity: 'W3C CG report' },
+  { source: 'page usage tokens', where: 'page (seed)', says: 'noai, noimageai, noarchive, nosnippet in robots meta or X-Robots-Tag', maturity: 'non-standard' },
+  { source: 'JSON-LD isAccessibleForFree', where: 'page (seed)', says: 'false limits use in answers (Apple)', maturity: 'vendor convention' },
+];
+---
+<DocsLayout
+  title="AI usage signals"
+  description="What each AI usage signal states, how mature its spec is, and how lumen's ai-policy-consistency rule tabulates them."
+  activeHref="/docs/ai-usage-signals/"
+  toc={[
+    { id: 'signals', label: 'The ten sources' },
+    { id: 'reading', label: 'Reading the table' },
+    { id: 'contradictions', label: 'Contradictions' },
+  ]}
+>
+  <p>
+    A site can state its AI usage preferences in many places — robots.txt
+    groups, Content Signals, AIPREF <code>Content-Usage</code>, Bing page
+    tags, TDMRep, <code>noai</code>-style tokens — and the statements often
+    disagree. The <a href={u('/docs/rules-reference/#ai-policy-consistency')}><code>ai-policy-consistency</code></a> rule
+    (<code>--only ai-policy-consistency</code>) reads all ten sources, reports
+    what each one says side-by-side, and flags contradictions. It never
+    recommends what your policy should be.
+  </p>
+
+  <h2 id="signals">The ten sources</h2>
+  <table>
+    <thead><tr><th>Source</th><th>Scope</th><th>What it says</th><th>Maturity</th></tr></thead>
+    <tbody>
+      {signals.map((s) => (
+        <tr>
+          <td>{s.source}</td>
+          <td>{s.where}</td>
+          <td>{s.says}</td>
+          <td>{s.maturity}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+  <p>
+    Page-scoped rows are read from the seed page only. When the seed page was
+    not checked (skipped, non-HTML, or oversize), those rows read
+    <code>not checked</code> — never <code>not present</code>.
+  </p>
+
+  <h2 id="reading">Reading the table</h2>
+  <p>
+    Each row carries a maturity label (<code>IETF draft</code>,
+    <code>vendor convention</code>, <code>W3C CG report</code>,
+    <code>non-standard</code>) and a <code>honored by</code> list naming the
+    vendors documented as honoring the signal — <code>none documented</code>
+    when nobody is. A row that says <code>not present</code> means lumen
+    checked that source and found nothing.
+  </p>
+  <p>
+    Two details worth knowing: <code>Content-Usage</code> applies only to
+    paths its robots group allows (a statement on a disallowed path is shown
+    but never triggers a contradiction), and combining statements follows the
+    specs — any <code>n</code> wins for AIPREF, meta beats header beats file
+    for TDM.
+  </p>
+
+  <h2 id="contradictions">Contradictions</h2>
+  <p>
+    Clear disagreements — a signal welcoming training or search while the
+    matching bots are blocked, or TDM/Bing restrictions against an
+    <code>Allow: /</code> shared preference — are reported as warnings.
+    Missing counterparts (a signal with no shared token to match it) and
+    malformed values are info. The summary line counts both:
+    <code>AI usage signals: 4 sources found, 1 conflict</code>.
+  </p>
+</DocsLayout>

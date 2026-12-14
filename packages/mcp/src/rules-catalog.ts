@@ -86,4 +86,15 @@ export const RULES_CATALOG: readonly RuleCatalogEntry[] = Object.freeze([
     specs: [{ name: 'lumen heuristic: content in raw HTML', url: 'https://nitishagar.github.io/lumen/docs/rules-reference/#content-in-raw-html', version: '0.3.0', maturity: 'non-standard', asOf: '2026-12-14' }],
     gateDefault: true,
   }),
+  entry('ai-policy-consistency', 'info', 'read the AI sources table to see what each signal states (policy is the owner\'s choice)', {
+    agentGroup: 'access',
+    specs: [
+      { name: 'Cloudflare Content Signals', url: 'https://blog.cloudflare.com/content-signals-policy/', version: '2025-09-24', maturity: 'vendor-convention', asOf: '2026-12-14' },
+      { name: 'draft-ietf-aipref-vocab', url: 'https://www.ietf.org/archive/id/draft-ietf-aipref-vocab-07.txt', version: 'draft-07', maturity: 'ietf-draft', asOf: '2026-12-14' },
+      { name: 'draft-ietf-aipref-attach', url: 'https://www.ietf.org/archive/id/draft-ietf-aipref-attach-05.html', version: 'draft-05', maturity: 'ietf-draft', asOf: '2026-12-14' },
+      { name: 'TDMRep', url: 'https://w3c.github.io/cg-reports/tdmrep/CG-FINAL-tdmrep-20240510/', version: 'CG-FINAL-20240510', maturity: 'w3c-cg-draft', asOf: '2026-12-14' },
+      { name: 'Bing page-level AI controls', url: 'https://blogs.bing.com/search/2026/10/your-content-your-choice-clearer-preferences-for-training-and-grounding/', version: '2026-10-30', maturity: 'vendor-convention', asOf: '2026-12-14' },
+    ],
+    gateDefault: true,
+  }),
 ]);

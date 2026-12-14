@@ -5,7 +5,7 @@ import { u } from '../../utils/site';
 
 // Mirror of packages/audit/src/data/agent-coverage.ts (the report's `coverage`
 // block is built from that file; this page duplicates its values — update both).
-// Statuses below are the v0.4-step-2 state; later steps flip entries to covered.
+// Statuses below are the v0.4-step-3 state; later steps flip entries to covered.
 const lighthouse = [
   { check: 'agent-accessibility-tree', status: 'not yet', by: '' },
   { check: 'webmcp-form-coverage', status: 'not yet', by: '' },
@@ -20,7 +20,7 @@ const cloudflare = [
   { check: 'sitemap.xml', status: 'not yet', by: '' },
   { check: 'Link Headers (RFC 8288)', status: 'not yet', by: '' },
   { check: 'Markdown for Agents', status: 'not yet', by: '#59' },
-  { check: 'Content Signals', status: 'not yet', by: '#56' },
+  { check: 'Content Signals', status: 'covered', by: 'ai-policy-consistency' },
   { check: 'AI bot rules in robots.txt', status: 'covered', by: 'ai-crawler-access' },
   { check: 'Web Bot Auth', status: 'not yet', by: '' },
   { check: 'Agent Skills', status: 'not yet', by: '' },
@@ -36,6 +36,7 @@ const rules = [
   { id: 'ai-crawler-access', group: 'access', specs: 'RFC 9309 [rfc], draft-kelley-aipref [ietf-draft]', gates: 'yes' },
   { id: 'llms-txt', group: 'understanding', specs: 'llms.txt [proposal]', gates: 'no — draft, opt in' },
   { id: 'content-in-raw-html', group: 'access', specs: 'lumen heuristic [non-standard]', gates: 'yes' },
+  { id: 'ai-policy-consistency', group: 'access', specs: 'Content Signals [vendor-convention], AIPREF vocab/attach [ietf-draft], TDMRep [w3c-cg-draft], Bing tags [vendor-convention]', gates: 'yes' },
 ];
 const optIn = [
   { kind: 'cmd' as const, text: '{ "gate": { "includeDraftSpecs": true }   // lumen.config.json' },

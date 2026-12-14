@@ -13,6 +13,8 @@ import { makeTestDeps } from './testing/deps.js';
 import { LumenRobotsUnreachableError } from './types.js';
 import { AI_USER_AGENTS } from './data/ai-user-agents.js';
 import { isAiCrawlerMatrixDetails, MAY_NOT_APPLY_LABEL } from './rules/ai-search.js';
+import { isAiPolicySourcesDetails } from './rules/ai-policy.js';
+import type { AiPolicySourcesDetails } from './rules/ai-policy.js';
 
 const ORIGIN = 'https://example.com';
 
@@ -30,12 +32,12 @@ const audit = (over: Record<string, FakeRoute>, config: Parameters<typeof runSit
   runSiteAudit(new URL(ORIGIN), config, makeTestDeps(new FakeFetcher(routes(over))));
 
 describe('--only filter (E1.7 FR-4)', () => {
-  it('--only agents runs exactly the 3 agent rules (plus nothing else)', async () => {
+  it('--only agents runs exactly the 4 agent rules (plus nothing else)', async () => {
     const report = await audit({}, { only: ['agents'] });
     const ruleIds = new Set(report.pages.flatMap((p) => p.issues).map((i) => i.ruleId));
-    expect(ruleIds).toEqual(new Set(['ai-crawler-access', 'llms-txt', 'content-in-raw-html'].filter((id) => ruleIds.has(id))));
+    expect(ruleIds).toEqual(new Set(['ai-crawler-access', 'llms-txt', 'content-in-raw-html', 'ai-policy-consistency'].filter((id) => ruleIds.has(id))));
     expect(ruleIds.has('title-missing')).toBe(false);
-    expect(ruleIds.size).toBeLessThanOrEqual(3);
+    expect(ruleIds.size).toBeLessThanOrEqual(4);
     expect(ruleIds.size).toBeGreaterThan(0); // M18: the filter actually RAN rules
   });
 
@@ -44,7 +46,7 @@ describe('--only filter (E1.7 FR-4)', () => {
     const ruleIds = new Set(report.pages.flatMap((p) => p.issues).map((i) => i.ruleId));
     expect(ruleIds.size).toBeGreaterThan(0);
     for (const id of ruleIds) {
-      expect(['ai-crawler-access', 'llms-txt', 'content-in-raw-html'], id).toContain(id);
+      expect(['ai-crawler-access', 'llms-txt', 'content-in-raw-html', 'ai-policy-consistency'], id).toContain(id);
     }
     expect(report.configSnapshot.discoveryWarnings as string[]).toContain('deprecated_category:ai-search');
   });
@@ -60,7 +62,7 @@ describe('--only filter (E1.7 FR-4)', () => {
     const ruleIds = new Set(report.pages.flatMap((p) => p.issues).map((i) => i.ruleId));
     expect(ruleIds.size).toBeGreaterThan(0);
     for (const id of ruleIds) {
-      expect(['ai-crawler-access', 'llms-txt', 'content-in-raw-html'], id).toContain(id);
+      expect(['ai-crawler-access', 'llms-txt', 'content-in-raw-html', 'ai-policy-consistency'], id).toContain(id);
     }
     const warnings = report.configSnapshot.discoveryWarnings as string[];
     expect(warnings.filter((w) => w === 'deprecated_category:ai-search')).toHaveLength(1);
@@ -85,7 +87,7 @@ describe('#60 report blocks (gate/agents/provenance)', () => {
 
   it('agents.groups counts passed/total/findings over the agent rules that ran', async () => {
     const report = await audit({}, { only: ['agents'] });
-    expect(report.agents?.groups.access.total).toBe(2);
+    expect(report.agents?.groups.access.total).toBe(3); // #56 adds ai-policy-consistency to access
     expect(report.agents?.groups.understanding.total).toBe(1);
     expect(report.agents?.groups.action).toEqual({ passed: 0, total: 0, findings: 0 });
     expect(report.agents?.groups.commerce).toEqual({ passed: 0, total: 0, findings: 0 });
@@ -101,7 +103,7 @@ describe('#60 report blocks (gate/agents/provenance)', () => {
     }
   });
 
-  it('agents.coverage snapshots the data file (1/7 lighthouse, 1/15 cloudflare)', async () => {
+  it('agents.coverage snapshots the data file (1/7 lighthouse, 2/15 cloudflare)', async () => {
     const report = await audit({});
     expect(report.agents?.coverage.lighthouse).toHaveLength(7);
     expect(report.agents?.coverage.cloudflare).toHaveLength(15);
@@ -109,6 +111,7 @@ describe('#60 report blocks (gate/agents/provenance)', () => {
       { check: 'llms-txt', status: 'covered', coveredBy: 'llms-txt' },
     ]);
     expect(report.agents?.coverage.cloudflare.filter((e) => e.status === 'covered')).toEqual([
+      { check: 'Content Signals', status: 'covered', coveredBy: 'ai-policy-consistency' }, // #56
       { check: 'AI bot rules in robots.txt', status: 'covered', coveredBy: 'ai-crawler-access' },
     ]);
   });
@@ -440,5 +443,215 @@ describe('the opt-in external-link check (E1.6, reviewer I2 — engine level)', 
     );
     const issues = report.pages.flatMap((p) => p.issues).filter((i) => i.ruleId === 'broken-external-link');
     expect(issues.some((i) => i.message.includes('gone.example'))).toBe(true); // 5xx flagged
+  });
+});
+
+describe('ai-policy-consistency (#56 C-cases)', () => {
+  const robotsFixture = (name: string): string =>
+    readFileSync(new URL(`./testing/fixtures/robots/${name}`, import.meta.url), 'utf8');
+  const robotsRoute = (body: string): FakeRoute => ({ status: 200, contentType: 'text/plain', body });
+  const tdmRoute = (body: string): FakeRoute => ({ status: 200, contentType: 'application/json', body });
+  const seedRoute = (head: string, headers?: Record<string, string>): FakeRoute => ({
+    status: 200, contentType: 'text/html', headers, body: page('', head),
+  });
+  const HEAD = '<title>Ample page title length</title><meta name="description" content="An adequately long meta description for the page.">';
+
+  const C1_ROBOTS = 'User-agent: *\nAllow: /\nContent-Signal: ai-train=no\n';
+  const C2_ROBOTS = 'User-agent: *\nAllow: /\nContent-Signal: ai-train=yes\n\nUser-agent: __usage_ai-training\nDisallow: /\n';
+  const C3_ROBOTS = 'User-agent: *\nAllow: /\nContent-Usage: train-ai=n\n';
+  const C3_DISALLOWED_ROBOTS = 'User-agent: *\nDisallow: /\nContent-Usage: train-ai=n\n\nUser-agent: lumen\nAllow: /\n';
+  const C4_ROBOTS = 'User-agent: *\nContent-Signal: search=yes\nAllow: /\n\nUser-agent: OAI-SearchBot\nDisallow: /\n\nUser-agent: Claude-SearchBot\nDisallow: /\n\nUser-agent: PerplexityBot\nDisallow: /\n';
+  const C5_HEAD = `${HEAD}<meta name="robots" content="noai">`;
+  const C6_ROBOTS = 'User-agent: *\nAllow: /\n\nUser-agent: __usage_ai-training\nAllow: /\n';
+  const C6_TDM = '[{"location":"/*","tdm-reservation":1}]';
+  const C7_HEAD = `${HEAD}<meta name="Bingbot" content="ai-training:disallow">`;
+  const C9_ROBOTS = 'User-agent: *\nAllow: /\n';
+  const C10_ROBOTS = 'User-agent: *\nAllow: /\nContent-Signal: ai-train=no\n\nUser-agent: __usage_ai-training\nDisallow: /\n';
+  const C10_HEAD = `${HEAD}<meta name="Bingbot" content="ai-training:disallow">`;
+  const C10_TDM = '[{"location":"/*","tdm-reservation":1,"tdm-policy":"https://example.com/policy.json"}]';
+
+  const POLICY_FIXTURES: { id: string; over: Record<string, FakeRoute> }[] = [
+    { id: 'C1', over: { [`${ORIGIN}/robots.txt`]: robotsRoute(C1_ROBOTS) } },
+    { id: 'C2', over: { [`${ORIGIN}/robots.txt`]: robotsRoute(C2_ROBOTS) } },
+    { id: 'C3', over: { [`${ORIGIN}/robots.txt`]: robotsRoute(C3_ROBOTS) } },
+    { id: 'C4', over: { [`${ORIGIN}/robots.txt`]: robotsRoute(C4_ROBOTS) } },
+    { id: 'C5', over: { [`${ORIGIN}/robots.txt`]: robotsRoute(C9_ROBOTS), [`${ORIGIN}/`]: seedRoute(C5_HEAD) } },
+    { id: 'C6', over: { [`${ORIGIN}/robots.txt`]: robotsRoute(C6_ROBOTS), [`${ORIGIN}/.well-known/tdmrep.json`]: tdmRoute(C6_TDM) } },
+    { id: 'C7', over: { [`${ORIGIN}/robots.txt`]: robotsRoute(C6_ROBOTS), [`${ORIGIN}/`]: seedRoute(C7_HEAD) } },
+    { id: 'C8', over: { [`${ORIGIN}/robots.txt`]: robotsRoute(robotsFixture('cloudflare-managed.txt')) } },
+    { id: 'C9', over: { [`${ORIGIN}/robots.txt`]: robotsRoute(C9_ROBOTS) } },
+    { id: 'C10', over: { [`${ORIGIN}/robots.txt`]: robotsRoute(C10_ROBOTS), [`${ORIGIN}/`]: seedRoute(C10_HEAD), [`${ORIGIN}/.well-known/tdmrep.json`]: tdmRoute(C10_TDM) } },
+    { id: 'T4-rule', over: { [`${ORIGIN}/robots.txt`]: robotsRoute(C9_ROBOTS), [`${ORIGIN}/.well-known/tdmrep.json`]: tdmRoute('[{"location":') } },
+  ];
+
+  const policyIssues = (report: Awaited<ReturnType<typeof audit>>) =>
+    report.pages.flatMap((p) => p.issues).filter((i) => i.ruleId === 'ai-policy-consistency');
+  const sourcesOf = (report: Awaited<ReturnType<typeof audit>>): AiPolicySourcesDetails => {
+    const details = policyIssues(report).map((i) => i.evidence.details).find(isAiPolicySourcesDetails);
+    if (details === undefined) throw new Error('no ai-policy sources table in report');
+    return details;
+  };
+  const rowBySource = (report: Awaited<ReturnType<typeof audit>>, source: string) =>
+    sourcesOf(report).sources.find((r) => r.source === source)!;
+
+  it('C1: signal no + training allowed + no shared group → info', async () => {
+    const report = await audit(POLICY_FIXTURES[0]!.over);
+    const issues = policyIssues(report);
+    expect(issues).toHaveLength(2);
+    expect(issues[0]!.message).toBe('AI usage signals: 1 source found, 1 conflict');
+    expect(issues[1]!.severity).toBe('info');
+    expect(issues[1]!.message).toContain('sets no shared training preference');
+  });
+
+  it('C2: signal yes vs shared Disallow → warning, with line numbers', async () => {
+    const report = await audit(POLICY_FIXTURES[1]!.over);
+    const issues = policyIssues(report);
+    const contra = issues.filter((i) => i.severity === 'warning');
+    expect(contra).toHaveLength(1);
+    expect(contra[0]!.message).toContain('opposes it');
+    expect(rowBySource(report, 'shared training token (__usage_ai-training)').line).toBe(6);
+    expect(rowBySource(report, 'Content-Signal').line).toBe(3);
+  });
+
+  it('C3: usage n without the shared token → info; P14: no trigger on disallowed paths', async () => {
+    const report = await audit(POLICY_FIXTURES[2]!.over);
+    const issues = policyIssues(report);
+    expect(issues).toHaveLength(2);
+    expect(issues[1]!.severity).toBe('info');
+    expect(issues[1]!.message).toContain('sets no shared training preference');
+    const disallowed = await audit({ [`${ORIGIN}/robots.txt`]: robotsRoute(C3_DISALLOWED_ROBOTS) });
+    expect(policyIssues(disallowed).filter((i) => i.message.includes('train-ai=n'))).toEqual([]);
+  });
+
+  it('C4: signal search=yes + the three AI search bots blocked → warning', async () => {
+    const report = await audit(POLICY_FIXTURES[3]!.over);
+    const contra = policyIssues(report).filter((i) => i.severity === 'warning');
+    expect(contra).toHaveLength(1);
+    expect(contra[0]!.message).toContain('AI search bots are blocked');
+  });
+
+  it('C5: noai meta → info naming the alternatives as options', async () => {
+    const report = await audit(POLICY_FIXTURES[4]!.over);
+    const issues = policyIssues(report);
+    expect(issues).toHaveLength(2);
+    expect(issues[1]!.severity).toBe('info');
+    expect(issues[1]!.message).toContain('no vendor documents honoring');
+    expect(issues[1]!.message).toContain('__usage_ai-training');
+    expect(issues[1]!.message).toContain("Bing's ai-training page tag");
+    expect(issues[1]!.message).toContain('noarchive');
+  });
+
+  it('C6: TDM reservation vs shared Allow → warning', async () => {
+    const report = await audit(POLICY_FIXTURES[5]!.over);
+    const contra = policyIssues(report).filter((i) => i.severity === 'warning');
+    expect(contra).toHaveLength(1);
+    expect(contra[0]!.message).toContain('TDMRep reserves the seed path');
+    expect(rowBySource(report, 'TDMRep (file)').train).toBe('reserved (1)');
+  });
+
+  it('C7: Bing disallow tag vs shared Allow → warning', async () => {
+    const report = await audit(POLICY_FIXTURES[6]!.over);
+    const contra = policyIssues(report).filter((i) => i.severity === 'warning');
+    expect(contra).toHaveLength(1);
+    expect(contra[0]!.message).toContain("Bing's page tag disallows training");
+  });
+
+  it('C8: Cloudflare managed fixture → signal row + eight blocked bots, info only', async () => {
+    const report = await audit(POLICY_FIXTURES[7]!.over);
+    const issues = policyIssues(report);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]!.severity).toBe('info');
+    const signal = rowBySource(report, 'Content-Signal');
+    expect(signal.train).toBe('no');
+    expect(signal.search).toBe('yes');
+    expect(signal.raw).toContain('use=reference (experimental)');
+    const robots = rowBySource(report, 'robots.txt groups');
+    for (const token of ['Amazonbot', 'Applebot-Extended', 'Bytespider', 'CCBot', 'ClaudeBot', 'Google-Extended', 'GPTBot', 'meta-externalagent']) {
+      expect(robots.raw, token).toContain(token);
+    }
+  });
+
+  it('C9: nothing present → one info; every row says not present', async () => {
+    const report = await audit(POLICY_FIXTURES[8]!.over);
+    const issues = policyIssues(report);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]!.message).toBe('no AI usage preferences found');
+    const sources = sourcesOf(report).sources;
+    expect(sources).toHaveLength(10);
+    for (const row of sources) {
+      for (const cell of [row.train, row.search, row.grounding]) {
+        expect(['not present', '—'], `${row.source} cell`).toContain(cell);
+      }
+    }
+  });
+
+  it('C10: all sources agree → zero warnings', async () => {
+    const report = await audit(POLICY_FIXTURES[9]!.over);
+    const issues = policyIssues(report);
+    expect(issues.filter((i) => i.severity === 'warning' || i.severity === 'error')).toEqual([]);
+    expect(rowBySource(report, 'Content-Signal').train).toBe('no');
+    expect(rowBySource(report, 'shared training token (__usage_ai-training)').train).toContain('oppose');
+    expect(rowBySource(report, 'Bing page tags').train).toBe('disallow');
+    expect(rowBySource(report, 'TDMRep (file)').train).toBe('reserved (1)');
+  });
+
+  it('T4 at rule level: malformed tdmrep.json → one info finding', async () => {
+    const report = await audit(POLICY_FIXTURES[10]!.over);
+    const issues = policyIssues(report);
+    expect(issues.map((i) => i.message)).toContain('/.well-known/tdmrep.json is malformed and states no reservation');
+    expect(rowBySource(report, 'TDMRep (file)').train).toBe('malformed');
+  });
+
+  it('C-table: exactly one issue carries details.sources per audit', async () => {
+    for (const fixture of POLICY_FIXTURES) {
+      const report = await audit(fixture.over);
+      const withSources = policyIssues(report).filter((i) => isAiPolicySourcesDetails(i.evidence.details));
+      expect(withSources, fixture.id).toHaveLength(1);
+    }
+  });
+
+  it('C-table: rows carry the full shape with fixed-vocabulary maturity', async () => {
+    for (const fixture of POLICY_FIXTURES) {
+      const report = await audit(fixture.over);
+      for (const row of sourcesOf(report).sources) {
+        expect(typeof row.source, fixture.id).toBe('string');
+        expect(['site', 'page (seed)'], fixture.id).toContain(row.scope);
+        for (const cell of [row.train, row.search, row.grounding, row.raw]) {
+          expect(typeof cell, `${fixture.id} ${row.source}`).toBe('string');
+        }
+        expect(['IETF draft', 'vendor convention', 'W3C CG report', 'non-standard'], `${fixture.id} ${row.source}`).toContain(row.maturity);
+        expect(typeof row.honoredBy, `${fixture.id} ${row.source}`).toBe('string');
+      }
+    }
+  });
+
+  it('C-table: summary lines stay ≤240 chars', async () => {
+    for (const fixture of POLICY_FIXTURES) {
+      const report = await audit(fixture.over);
+      for (const i of policyIssues(report)) {
+        expect(i.message.length, `${fixture.id} ${i.message.slice(0, 40)}`).toBeLessThanOrEqual(240);
+      }
+    }
+  });
+
+  it('T-fetch gating: tdmrep.json is fetched only when ai-policy-consistency runs', async () => {
+    const tdmUrl = `${ORIGIN}/.well-known/tdmrep.json`;
+    const gated = new FakeFetcher(routes({ [`${ORIGIN}/robots.txt`]: robotsRoute(C9_ROBOTS) }));
+    await runSiteAudit(new URL(ORIGIN), { only: ['title-missing'] }, makeTestDeps(gated));
+    expect(gated.countFor(tdmUrl)).toBe(0);
+    const full = new FakeFetcher(routes({ [`${ORIGIN}/robots.txt`]: robotsRoute(C9_ROBOTS) }));
+    await runSiteAudit(new URL(ORIGIN), {}, makeTestDeps(full));
+    expect(full.countFor(tdmUrl)).toBe(1);
+  });
+
+  it('C11: no message or fixHint recommends a training/search policy', async () => {
+    const re = /(should|recommend(ed)?)\s+(block|allow|disallow)/i;
+    for (const fixture of POLICY_FIXTURES) {
+      const report = await audit(fixture.over);
+      for (const i of policyIssues(report)) {
+        expect(i.message, `${fixture.id} message`).not.toMatch(re);
+        expect(i.fixHint ?? '', `${fixture.id} fixHint`).not.toMatch(re);
+      }
+    }
   });
 });

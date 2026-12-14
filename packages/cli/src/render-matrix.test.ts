@@ -6,6 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AiCrawlerMatrixDetails } from '@lumen-seo/audit';
 import { isAiCrawlerMatrixDetails } from '@lumen-seo/audit';
+import type { AiPolicySourcesDetails } from '@lumen-seo/audit';
+import { isAiPolicySourcesDetails } from '@lumen-seo/audit';
 import type { Issue, SiteAuditReport } from '@lumen-seo/core';
 import { renderHtml } from './render/html.js';
 import { renderMarkdown } from './render/markdown.js';
@@ -101,7 +103,7 @@ describe('agent groups rendering (#60 I8)', () => {
   it('markdown: Agents table with passed/total and spec maturity labels', () => {
     const md = renderMarkdown({ ...reportWith([matrixIssue()]), agents });
     expect(md).toContain('| Group | Passed | Specs |');
-    expect(md).toContain('| access | 1/2 | lumen heuristic: content in raw HTML [non-standard], RFC 9309 [rfc], draft-kelley-aipref-training-preference-signal [ietf-draft] |');
+    expect(md).toContain('| access | 1/2 | lumen heuristic: content in raw HTML [non-standard], RFC 9309 [rfc], draft-kelley-aipref-training-preference-signal [ietf-draft], Cloudflare Content Signals [vendor-convention], draft-ietf-aipref-vocab [ietf-draft], draft-ietf-aipref-attach [ietf-draft], TDMRep [w3c-cg-draft], Bing page-level AI controls [vendor-convention] |');
     expect(md).toContain('| understanding | 1/1 | llms.txt [proposal] |');
     expect(md).toContain('| action | – | – |');
   });
@@ -118,5 +120,45 @@ describe('agent groups rendering (#60 I8)', () => {
   it('reports without an agents block render no Agents section', () => {
     expect(renderMarkdown(reportWith([matrixIssue()]))).not.toContain('### Agents');
     expect(renderHtml(reportWith([matrixIssue()]))).not.toContain('<h2>Agents</h2>');
+  });
+});
+
+describe('AI usage-sources table rendering (#56 table checks)', () => {
+  const sourcesDetails = (): AiPolicySourcesDetails => ({
+    kind: 'ai-policy-sources',
+    sources: [
+      { source: 'Content-Signal', scope: 'site', train: 'no', search: 'yes', grounding: 'no preference', raw: '*: search=yes, ai-train=no (line 2)', line: 2, maturity: 'vendor convention', honoredBy: 'none documented' },
+      { source: 'Bing page tags', scope: 'page (seed)', train: 'disallow', search: '—', grounding: 'not present', raw: 'meta ai-training:disallow', maturity: 'vendor convention', honoredBy: 'Bing' },
+    ],
+  });
+  const policyIssue = (): Issue => ({
+    ruleId: 'ai-policy-consistency',
+    severity: 'info',
+    message: 'AI usage signals: 2 sources found, 0 conflicts',
+    evidence: { selector: 'ai-usage-signals', details: sourcesDetails() },
+    url: 'https://example.com/',
+    fixHint: 'fixture fix',
+  });
+
+  it('markdown: exact header plus one row per source', () => {
+    const md = renderMarkdown(reportWith([policyIssue()]));
+    expect(isAiPolicySourcesDetails(sourcesDetails())).toBe(true); // the fixture is guard-valid
+    expect(md).toContain('| Source | Scope | Training | Search | Grounding | Maturity | Honored by |');
+    expect(md).toContain('| Content-Signal | site | no | yes | no preference | vendor convention | none documented |');
+    expect(md).toContain('| Bing page tags | page (seed) | disallow | — | not present | vendor convention | Bing |');
+  });
+
+  it('html: same table with header + one <tr> per source', () => {
+    const html = renderHtml(reportWith([policyIssue()]));
+    const section = html.slice(html.indexOf('<h2>AI usage signals</h2>'), html.indexOf('<footer>'));
+    expect(section).toContain('<th>Source</th><th>Scope</th><th>Training</th><th>Search</th><th>Grounding</th><th>Maturity</th><th>Honored by</th>');
+    expect(section.match(/<tr>/g)).toHaveLength(3); // header + 2 source rows
+    expect(section).toContain('<td>Content-Signal</td><td>site</td><td>no</td><td>yes</td>');
+  });
+
+  it('reports without policy details render no usage-signals section', () => {
+    const plain: Issue = { ...policyIssue(), evidence: { selector: 'ai-usage-signals' } };
+    expect(renderMarkdown(reportWith([plain]))).not.toContain('AI usage signals');
+    expect(renderHtml(reportWith([plain]))).not.toContain('AI usage signals');
   });
 });

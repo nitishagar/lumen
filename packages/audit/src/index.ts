@@ -26,6 +26,10 @@ export type { BaselineDiff, BaselineEntry, BaselineFile } from './baseline.js';
 export { isAiCrawlerMatrixDetails } from './rules/ai-search.js';
 export type { AiCrawlerMatrixDetails, AiCrawlerMatrixRow } from './rules/ai-search.js';
 
+/** ai-policy-consistency structured evidence (#56) — the CLI renderers read this. */
+export { isAiPolicySourcesDetails } from './rules/ai-policy.js';
+export type { AiPolicySourceRow, AiPolicySourcesDetails, PolicyMaturity } from './rules/ai-policy.js';
+
 /** Scorer (A7) and sanitizers (I13) — exported for P4 consumers and reuse. */
 export { WEIGHT, scorePage, scoreReport } from './report/score.js';
 export { sanitizeIssue, sanitizeJson, sanitizeText } from './report/sanitize.js';

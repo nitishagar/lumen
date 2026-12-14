@@ -8,6 +8,19 @@ All notable changes to lumen are documented here. The format follows
 
 ### Added
 
+- **AI policy consistency rule (#56)**: new `agents`/`access` site rule
+  `ai-policy-consistency` tabulates all ten AI usage signals (robots groups,
+  the `__usage_ai-training` token, Content-Signal, robots + header
+  Content-Usage, Bing tags, file + page TDMRep, page tokens, JSON-LD
+  `isAccessibleForFree`) with maturity and honored-by per source, rendered as
+  a table in `--format md|html`. Clear contradictions are warnings; missing
+  counterparts and malformed values are info. The rule never recommends a
+  policy. `robots-invalid` now accepts and syntax-validates `Content-Signal`,
+  `Content-Usage`, `License` and `Agentmap` instead of flagging them unknown;
+  `run.ts` fetches `/.well-known/tdmrep.json` once per audit (rules never
+  fetch). New docs page "AI usage signals", and the Cloudflare "Content
+  Signals" coverage check is now covered.
+
 - **AI user-agent data file (#55)**: `ai-crawler-access` now reads a versioned,
   frozen data file (34 vendor-documented tokens plus the shared
   `__usage_ai-training` training-preference signal) with per-token purpose,
@@ -92,7 +105,7 @@ All notable changes to lumen are documented here. The format follows
   first. CLI-only (never an MCP tool).
 
 
-- **Two new audit rules (part of the 36 built-in rules this release ships)**: `hreflang-present`
+- **Two new audit rules (part of the 37 built-in rules this release ships)**: `hreflang-present`
   (info) and `duplicate-content` (warning, sha256 body-hash grouping)
   ([#37](https://github.com/nitishagar/lumen/pull/37)).
 - **Audit history**: kind-aware JSONL history store with

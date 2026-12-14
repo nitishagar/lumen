@@ -5,6 +5,7 @@
  * `unknown` in the message, never a silent pass (P-Honest).
  */
 import type { Issue, Severity } from '@lumen-seo/core';
+import { parseRobotsExtensions } from '@lumen-seo/core';
 import type { SiteContext, SiteRule } from '../types.js';
 
 const MAX_SITEMAP_URLS_CLAIM = 50_000;
@@ -105,6 +106,8 @@ export const sitemapInvalid = (severity: Severity): SiteRule => ({
 /** robots.txt grammar directives lumen understands; anything else in a group context is suspicious. */
 const KNOWN_DIRECTIVES = new Set([
   'user-agent', 'disallow', 'allow', 'sitemap', 'crawl-delay', 'comment', 'host',
+  // #56: AI-policy extensions — accepted here, syntax-validated below.
+  'content-signal', 'content-usage', 'license', 'agentmap',
 ]);
 
 export const robotsInvalid = (severity: Severity): SiteRule => ({
@@ -157,6 +160,20 @@ export const robotsInvalid = (severity: Severity): SiteRule => ({
           fixHint: 'remove or correct the directive — unknown directives are ignored by crawlers and may be typos',
         });
       }
+    }
+    // #56: syntax errors in the four AI-policy extensions (info notes stay
+    // with the policy rule; only errors surface here).
+    const extLines = ctx.robots.body.split(/\r\n|\r|\n/);
+    for (const note of parseRobotsExtensions(ctx.robots.body, ctx.seed.url).notes) {
+      if (note.level !== 'error') continue;
+      issues.push({
+        ruleId: 'robots-invalid',
+        severity,
+        message: `robots.txt line ${note.line}: ${note.message}`,
+        evidence: { selector: 'robots.txt', snippet: (extLines[note.line - 1] ?? '').trim().slice(0, 120) },
+        url: ctx.seed.url,
+        fixHint: note.fixHint ?? 'correct the directive line',
+      });
     }
     // A blanket Disallow: / is an accident on a production site; on a private
     // target it is the owner's choice (staging) — only fire on public scope.
