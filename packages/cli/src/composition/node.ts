@@ -77,6 +77,7 @@ export const nodeComposition = (config: ResolvedConfig, scope?: RunnerScope): Co
     privateScope: mergedPrivateScope,
     canonicalOrigin: scope?.canonicalOrigin,
     ...(scope?.only === undefined ? {} : { only: scope.only }),
+    ...(scope?.probeAgents === undefined ? {} : { probeAgents: scope.probeAgents }),
   };
   const registry = createProviderRegistry(config.providers, config.byok, availableProviders(config));
   const keyword = registry.keywords();

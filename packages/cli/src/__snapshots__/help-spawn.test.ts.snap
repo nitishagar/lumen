@@ -54,6 +54,9 @@ Flags:
                      unknown tokens are a config error listing every valid one
   --with-gsc         Annotate rule groups with GSC clicks/impressions (28d) when
                      LUMEN_GSC_CREDENTIALS is set (needs a service-account path)
+  --probe-agents     Re-request sampled pages with AI-crawler probe User-Agents
+                     (opt-in observation; optional --probe-tokens a,b,c, default set otherwise)
+  --probe-tokens L   Comma-separated probe tokens (requires --probe-agents; max 16)
   --json             One JSON document on stdout (alias for --format json)
 
 Exit codes: 0 under threshold; 1 issues at/above failThreshold or incomplete; 2 error.

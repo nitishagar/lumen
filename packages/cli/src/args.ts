@@ -33,6 +33,8 @@ const OPTIONS: Record<CommandName, OptionSpec> = {
     'source-map': { type: 'string' },
     only: { type: 'string' },
     'with-gsc': { type: 'boolean' },
+    'probe-agents': { type: 'boolean' },
+    'probe-tokens': { type: 'string' },
   },
   diff: { json: { type: 'boolean' } },
   performance: { days: { type: 'string' }, by: { type: 'string' }, json: { type: 'boolean' } },

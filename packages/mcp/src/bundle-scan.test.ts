@@ -59,6 +59,9 @@ describe('worker bundle scan (E10/I6)', () => {
     for (const f of files) {
       const src = readFileSync(f, 'utf8');
       expect(src, `${f} references the private-target opt-in`).not.toMatch(/createPrivateScopePolicy|allowPrivate/);
+      // #58 stage 3 (h): the Worker can never probe — no worker source may
+      // even name the probe request.
+      expect(src, `${f} references the agent-probe request`).not.toMatch(/probeAgents|probe-agents/);
     }
   });
 });

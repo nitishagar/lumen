@@ -353,6 +353,13 @@ export interface AuditConfig {
   targetScope?: 'private' | 'public';
   /** E1.7 FR-4: run ONLY these categories/rule ids (--only). Validated at rule-set creation. */
   only?: readonly string[];
+  /**
+   * #58 stage 3: explicit agent-probe request. Set ONLY from the
+   * `--probe-agents` CLI launch flag (via `RunnerScope`) — no config key,
+   * no env var, no MCP argument exists. Absent tokens ⇒ stage 4 resolves
+   * the default set from the #55 data file.
+   */
+  probeAgents?: { tokens?: string[] };
   /** Default `true`. Skips the robots gate — NEVER the rate limiter or budgets (A2). */
   respectRobots?: boolean;
   severityOverrides?: Readonly<Record<string, Severity>>;
@@ -370,6 +377,7 @@ export interface ResolvedAuditConfig {
   canonicalOrigin?: URL;
   targetScope?: 'private' | 'public';
   only?: readonly string[];
+  probeAgents?: { tokens?: string[] };
   respectRobots: boolean;
   severityOverrides: Readonly<Record<string, Severity>>;
   thresholds: ResolvedThresholds;

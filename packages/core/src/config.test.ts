@@ -58,6 +58,17 @@ describe('config loader (SC-3 / SC-5)', () => {
     for (const key of VALID_TOP_LEVEL_KEYS) expect(msg).toContain(key);
   });
 
+  it('#58 stage 3 (e): no probeAgents config key — top-level or under crawl — is rejected loudly', async () => {
+    for (const [content, path] of [
+      ['{"probeAgents":true}', 'probeAgents'],
+      ['{"crawl":{"probeAgents":true}}', 'crawl.probeAgents'],
+    ] as const) {
+      const err = await load(content).catch((e: unknown) => e);
+      expect(err, content).toBeInstanceOf(ConfigError);
+      expect((err as ConfigError).details.some((d) => d.path === path), content).toBe(true);
+    }
+  });
+
   it('unknown key under "crawl" → ConfigError listing the crawl keys', async () => {
     const err = await load('{"crawl": {"maxPagez": 5}}').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ConfigError);

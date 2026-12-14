@@ -31,6 +31,29 @@ import { clean } from '../term.js';
 import { ProviderUnconfiguredError, UsageError } from '../usage-error.js';
 import { validatePublicHttpUrl } from '@lumen-seo/mcp/url-guard';
 import { writeFileAtomic } from '../write-atomic.js';
+import { isProbeToken } from '@lumen-seo/core';
+
+/** Max `--probe-tokens` entries (I13; stage 4 enforces the request cap too). */
+export const MAX_PROBE_TOKENS = 16;
+
+/**
+ * Parses `--probe-tokens a,b,c` (#58 stage 3): trims, drops empties,
+ * validates each with `isProbeToken`, dedupes preserving order. Throws
+ * `UsageError` (exit 2, before any network) on any violation.
+ */
+export const parseProbeTokens = (raw: string): string[] => {
+  if (raw.trim() === '') throw new UsageError('--probe-tokens must not be empty (omit it to probe the default token set)');
+  const tokens = [...new Set(raw.split(',').map((t) => t.trim()).filter((t) => t !== ''))];
+  for (const token of tokens) {
+    if (!isProbeToken(token)) {
+      throw new UsageError(`invalid probe token "${token}" (RFC 9309 product token: 1-64 chars of A-Z a-z _ -; crawler tokens only)`);
+    }
+  }
+  if (tokens.length > MAX_PROBE_TOKENS) {
+    throw new UsageError(`--probe-tokens carries at most ${MAX_PROBE_TOKENS} tokens (got ${tokens.length})`);
+  }
+  return tokens;
+};
 
 export const execute = async (ctx: CliContext, deps?: CommandDeps): Promise<number> => {
   // E1.1 FR-5: canonical origin must be an absolute http(s) URL (fail fast).
@@ -47,12 +70,26 @@ export const execute = async (ctx: CliContext, deps?: CommandDeps): Promise<numb
   }
   // E1.7 FR-4: --only is a comma-separated category/ruleId list.
   const onlyFlag = ctx.flags.only === undefined ? undefined : String(ctx.flags.only).split(',').map((t) => t.trim()).filter((t) => t !== '');
+  // #58 stage 3: the probe request travels only via this launch flag — never
+  // config, env, or an MCP argument. Validated before any network.
+  if (ctx.flags['probe-tokens'] !== undefined && ctx.flags['probe-agents'] !== true) {
+    throw new UsageError('--probe-tokens requires --probe-agents');
+  }
+  const probeAgents =
+    ctx.flags['probe-agents'] === true
+      ? {
+          ...(ctx.flags['probe-tokens'] === undefined
+            ? {}
+            : { tokens: parseProbeTokens(String(ctx.flags['probe-tokens'])) }),
+        }
+      : undefined;
   const scope: RunnerScope | undefined =
-    ctx.flags['allow-private'] === true || canonicalOrigin !== undefined || (onlyFlag !== undefined && onlyFlag.length > 0)
+    ctx.flags['allow-private'] === true || canonicalOrigin !== undefined || (onlyFlag !== undefined && onlyFlag.length > 0) || probeAgents !== undefined
       ? {
           ...(ctx.flags['allow-private'] === true ? { privateScope: { loopback: true } } : {}),
           ...(canonicalOrigin === undefined ? {} : { canonicalOrigin }),
           ...(onlyFlag === undefined || onlyFlag.length === 0 ? {} : { only: onlyFlag }),
+          ...(probeAgents === undefined ? {} : { probeAgents }),
         }
       : undefined;
   // #60: deprecated `--only` category aliases print a stderr note (stdout contracts unaffected).

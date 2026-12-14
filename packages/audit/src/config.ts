@@ -72,6 +72,7 @@ export const resolveAuditConfig = (config: AuditConfig = {}): ResolvedAuditConfi
     canonicalOrigin,
     targetScope: config.targetScope,
     only: config.only,
+    probeAgents: config.probeAgents,
     respectRobots: config.respectRobots ?? true,
     severityOverrides: config.severityOverrides ?? {},
     thresholds,

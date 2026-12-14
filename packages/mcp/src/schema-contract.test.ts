@@ -159,6 +159,18 @@ describe('tools/list wire schema (E7)', () => {
     await client.close();
   });
 
+  it('#58 stage 3 (g): lumen_audit_site with probeAgents ⇒ INVALID_ARGUMENTS', async () => {
+    const client = await connectClient(fixtureDeps());
+    const probe = await client.callTool({
+      name: 'lumen_audit_site',
+      arguments: { url: 'https://example.com', probeAgents: true },
+    });
+    expect(probe.isError).toBe(true);
+    const raw = ((probe.content as unknown as { text?: string }[] | undefined)?.[0]?.text) ?? '';
+    expect(raw).toMatch(/probeAgents|Unrecognized|unknown argument/i);
+    await client.close();
+  });
+
   it('strictArgs unit: names the unknown keys and the allowed set', async () => {
     const { strictArgs } = await import('./strict-args.js');
     expect(strictArgs({ a: 1, b: 2 }, ['a'])).toEqual({

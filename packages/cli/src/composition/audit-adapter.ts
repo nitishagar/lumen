@@ -83,7 +83,46 @@ export interface RunnerScope {
   canonicalOrigin?: URL;
   /** E1.7 FR-4: --only categories/rule ids (validated by the engine's rule set). */
   only?: readonly string[];
+  /**
+   * #58 stage 3: explicit agent-probe request — set ONLY from the
+   * `--probe-agents` launch flag by `cmd/audit.ts`. No config key, no env
+   * var, no MCP argument can produce it (absence is the refusal).
+   */
+  probeAgents?: AuditConfig['probeAgents'];
 }
+
+/**
+ * Pure `AuditConfig` construction (#58 stage 3 test seam): `probeAgents`
+ * flows ONLY from `scope` — the config object has no such key.
+ */
+export const buildAuditConfig = (
+  input: AuditInput,
+  config: ResolvedConfig,
+  scope: RunnerScope | undefined,
+  policy: SsrfPolicy | undefined,
+): AuditConfig => {
+  // FR-4: on a loopback target the user owns the server — the default
+  // politeness delay drops to 0 unless explicitly configured otherwise
+  // (an explicit non-default value always wins).
+  const zeroDelay =
+    scope?.privateScope !== undefined &&
+    isLoopbackHostname(input.url.hostname) &&
+    config.crawl.perHostMinDelayMs === DEFAULT_BUDGETS.perHostMinDelayMs;
+  return {
+    crawl: {
+      ...config.crawl,
+      ...(input.maxPages === undefined ? {} : { maxPages: input.maxPages }),
+      ...(zeroDelay ? { perHostMinDelayMs: 0 } : {}),
+    },
+    severityOverrides: { ...config.severityOverrides },
+    ...(scope?.canonicalOrigin === undefined ? {} : { canonicalOrigin: scope.canonicalOrigin.href }),
+    ...(scope?.only === undefined || scope.only.length === 0 ? {} : { only: scope.only }),
+    ...(scope?.probeAgents === undefined ? {} : { probeAgents: scope.probeAgents }),
+    gate: { includeDraftSpecs: config.gate.includeDraftSpecs },
+    // FR-4 honesty label: blocklisted seed OR the run's policy admits the seed.
+    targetScope: seedIsPrivate(input.url) || (policy?.allowHost(input.url) ?? false) ? 'private' : 'public',
+  };
+};
 
 /**
  * The scope-bearing fetcher for ONE seed: the policy is built per run with
@@ -99,26 +138,7 @@ const scopedFetcher = (url: URL, scope?: PrivateScopeSpec): { fetcher: ReturnTyp
 export const createAuditRunner = (config: ResolvedConfig, scope?: RunnerScope): AuditRunner => ({
   run: async (input: AuditInput, signal?: AbortSignal): Promise<SiteAuditReport> => {
     const { fetcher, policy } = scopedFetcher(input.url, scope?.privateScope);
-    // FR-4: on a loopback target the user owns the server — the default
-    // politeness delay drops to 0 unless explicitly configured otherwise
-    // (an explicit non-default value always wins).
-    const zeroDelay =
-      scope?.privateScope !== undefined &&
-      isLoopbackHostname(input.url.hostname) &&
-      config.crawl.perHostMinDelayMs === DEFAULT_BUDGETS.perHostMinDelayMs;
-    const auditConfig: AuditConfig = {
-      crawl: {
-        ...config.crawl,
-        ...(input.maxPages === undefined ? {} : { maxPages: input.maxPages }),
-        ...(zeroDelay ? { perHostMinDelayMs: 0 } : {}),
-      },
-      severityOverrides: { ...config.severityOverrides },
-      ...(scope?.canonicalOrigin === undefined ? {} : { canonicalOrigin: scope.canonicalOrigin.href }),
-      ...(scope?.only === undefined || scope.only.length === 0 ? {} : { only: scope.only }),
-      gate: { includeDraftSpecs: config.gate.includeDraftSpecs },
-      // FR-4 honesty label: blocklisted seed OR the run's policy admits the seed.
-      targetScope: seedIsPrivate(input.url) || (policy?.allowHost(input.url) ?? false) ? 'private' : 'public',
-    };
+    const auditConfig = buildAuditConfig(input, config, scope, policy);
     return runSiteAudit(input.url, auditConfig, crawlerDeps(fetcher), signal);
   },
 });

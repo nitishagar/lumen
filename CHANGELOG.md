@@ -8,6 +8,13 @@ All notable changes to lumen are documented here. The format follows
 
 ### Added
 
+- **Agent-probe launch flags (#58 stage 3)**: `lumen audit --probe-agents
+  [--probe-tokens a,b,c]` threads an explicit probe request to the engine as
+  `AuditConfig.probeAgents`. Launch-flag-only by construction: no config key,
+  env var, or MCP argument exists, and the stdio/remote MCP, the Worker, and
+  config files are each pinned by a refusal test. Tokens are validated
+  (crawler product tokens, max 16, deduped); misuse exits 2 before any
+  network. No probe logic yet — stage 4 judges the observations.
 - **Bot-challenge observation (#58 stage 2)**: the core fetcher gains an
   explicit per-call `observeStatus` opt-in (single attempt — 429/5xx return
   intact, network errors surface classified; default retry-then-throw
