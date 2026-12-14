@@ -7,7 +7,8 @@
 // Defaults reproduce the GitHub Pages URL set (sorted).
 import { readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import process from 'node:process';
+import { URL, fileURLToPath } from 'node:url';
 
 const siteDir = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const distDir = join(siteDir, 'dist');
@@ -50,4 +51,4 @@ const robots = `User-agent: *\nAllow: /\n\nSitemap: ${siteUrl}${prefix}/sitemap.
 
 writeFileSync(join(distDir, 'sitemap.xml'), sitemap);
 writeFileSync(join(distDir, 'robots.txt'), robots);
-console.log(`gen-seo: ${locs.length} urls for ${siteUrl}${prefix || '/'}`);
+process.stdout.write(`gen-seo: ${locs.length} urls for ${siteUrl}${prefix || '/'}\n`);
