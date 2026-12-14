@@ -1,32 +1,37 @@
 /*
  * lumen design tokens — dark-first.
  *
- * The token VOCABULARY (dark zinc family, one violet accent, system font
- * stacks, mono micro-labels, 8/6/4px radii, 18px root) is derived from
- * documented public design practice; every concrete value here is ours and
- * chosen for WCAG AA in both themes (verified by the G2 contrast gate,
- * which parses THIS file — keep the fixture and this file in sync).
+ * The token VOCABULARY (dark slate surfaces, violet→cyan gradient accents,
+ * system font stacks, mono micro-labels, 14/8px radii, 18px root) matches
+ * the applair.in house theme; every concrete value is chosen for WCAG AA
+ * in both themes (verified by the G2 contrast gate, which parses THIS
+ * file — keep the fixture and this file in sync).
  *
  * Theming: dark on :root; light via [data-theme="light"]; no-JS auto-light
  * via the prefers-color-scheme media block (which must stay token-identical
- * to the light block — asserted by G2).
+ * to the light block — asserted by G2). The header/footer theme toggle
+ * cycles auto → dark → light (Base.astro).
  */
 :root {
   /* surfaces */
   --bg: #0a0b0f;
-  --surface: #18181b;
-  --border: #27272a;
-  --hover: #3f3f46;
+  --surface: #12141c;
+  --border: rgba(255, 255, 255, 0.08);
+  --hover: #171a24;
 
   /* text */
-  --text: #fafafa;
-  --dim: #a1a1aa;
+  --text: #e7e9ef;
+  --dim: #9aa0b4;
 
-  /* single violet accent (labels, badges, buttons — never body links) */
+  /* violet text-safe accent (labels, badges, buttons — never body links);
+     --accent-strong/--accent-2/--gradient are graphics-only (never text) */
   --accent: #a78bfa;
+  --accent-strong: #8b5cf6;
+  --accent-2: #06b6d4;
+  --gradient: linear-gradient(135deg, #8b5cf6 0%, #06b6d4 100%);
 
   /* the ONE pinned link pair, site-wide */
-  --link: #65a0ff;
+  --link: #06b6d4;
 
   /* badge tints: 400-family text on ~12% tints over surface */
   --badge-green: #4ade80;
@@ -41,16 +46,15 @@
   --badge-red-bg: #332325;
 
   /* type */
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Inter,
     "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-    "Liberation Mono", "Courier New", monospace;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --root-size: 18px;
 
   /* shape + motion */
-  --radius-card: 8px;
-  --radius-btn: 6px;
-  --radius-code: 4px;
+  --radius-card: 14px;
+  --radius-btn: 8px;
+  --radius-code: 8px;
   --radius-pill: 999px;
   --speed: 0.2s;
 
@@ -64,15 +68,18 @@
 
 [data-theme="light"] {
   --bg: #ffffff;
-  --surface: #fafafa;
-  --border: #e4e4e7;
-  --hover: #d4d4d8;
+  --surface: #f4f5f7;
+  --border: rgba(10, 11, 15, 0.1);
+  --hover: #e9ecf0;
 
-  --text: #18181b;
-  --dim: #52525b;
+  --text: #12141c;
+  --dim: #4b5163;
 
   --accent: #7c3aed;
-  --link: #0066cc;
+  --accent-strong: #8b5cf6;
+  --accent-2: #0e7490;
+  --gradient: linear-gradient(135deg, #8b5cf6 0%, #06b6d4 100%);
+  --link: #0e7490;
 
   --badge-green: #166534;
   --badge-green-bg: #e8f2ec;
@@ -91,15 +98,18 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
     --bg: #ffffff;
-    --surface: #fafafa;
-    --border: #e4e4e7;
-    --hover: #d4d4d8;
+    --surface: #f4f5f7;
+    --border: rgba(10, 11, 15, 0.1);
+    --hover: #e9ecf0;
 
-    --text: #18181b;
-    --dim: #52525b;
+    --text: #12141c;
+    --dim: #4b5163;
 
     --accent: #7c3aed;
-    --link: #0066cc;
+    --accent-strong: #8b5cf6;
+    --accent-2: #0e7490;
+    --gradient: linear-gradient(135deg, #8b5cf6 0%, #06b6d4 100%);
+    --link: #0e7490;
 
     --badge-green: #166534;
     --badge-green-bg: #e8f2ec;
