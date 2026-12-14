@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build && pagefind --site dist",
+    "build": "astro build && node scripts/gen-seo.mjs && pagefind --site dist",
     "preview": "astro preview",
     "test": "vitest run",
     "check": "npm run build && npm run test"
