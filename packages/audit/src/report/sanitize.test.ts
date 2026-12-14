@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Issue } from '@lumen-seo/core';
-import { sanitizeIssue, sanitizeText } from './sanitize.js';
+import { sanitizeIssue, sanitizeJson, sanitizeText } from './sanitize.js';
 
 describe('sanitizeText (I13)', () => {
   it('strips C0 control characters (except tab/LF per the locked plan regex) and DEL/C1', () => {
@@ -41,5 +41,33 @@ describe('sanitizeIssue (I13 — applied at assembly)', () => {
     expect(clean.fixHint).not.toContain('\u0003');
     // original untouched (no in-place mutation of rule output)
     expect(dirty.message).toContain('\u0000');
+  });
+
+  it('forwards evidence.details deep-sanitized (control chars stripped, numbers kept, no mutation)', () => {
+    const details = {
+      matrix: [{ token: 'GPTBot', note: 'bad\u0002note' }, { token: 'x'.repeat(3000), allowed: true, line: null }],
+      nested: { deep: { deeper: { deepest: { tooDeep: { x: 1 } } } } },
+    };
+    const clean = sanitizeIssue({
+      ruleId: 'r',
+      severity: 'info',
+      message: 'm',
+      evidence: { selector: 'robots.txt', details },
+    });
+    const got = clean.evidence.details as Record<string, unknown>;
+    const matrix = got.matrix as Record<string, unknown>[];
+    expect(matrix[0]?.note).toBe('badnote');
+    expect(matrix[1]?.token as string).toHaveLength(2000);
+    expect(matrix[1]?.allowed).toBe(true);
+    expect(matrix[1]?.line).toBeNull();
+    expect(got.nested).toEqual({ deep: { deeper: { deepest: { tooDeep: {} } } } });
+    expect((details.matrix[0] as Record<string, unknown>).note).toContain('\u0002');
+  });
+
+  it('sanitizeJson bounds breadth (500 array items, 200 keys)', () => {
+    const wide = { arr: Array.from({ length: 600 }, (_, i) => i) };
+    expect((sanitizeJson(wide) as { arr: unknown[] }).arr).toHaveLength(500);
+    const manyKeys = Object.fromEntries(Array.from({ length: 250 }, (_, i) => ['k' + String(i), i]));
+    expect(Object.keys(sanitizeJson(manyKeys) as Record<string, unknown>)).toHaveLength(200);
   });
 });

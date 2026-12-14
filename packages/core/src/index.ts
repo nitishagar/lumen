@@ -102,4 +102,6 @@ export type { LoadRobotsOptions, RobotsPolicy } from './robots.js';
 export { loadRobots } from './robots.js';
 export { robotsMatrix } from './robots.js';
 export type { RobotsMatrixRow } from './robots.js';
+export { SHARED_TRAINING_TOKEN, robotsMatrixDetailed } from './robots.js';
+export type { RobotsMatchedGroup, RobotsMatrixDetailedRow, RobotsMatrixToken, TrainingPreference } from './robots.js';
 export const packageName = '@lumen-seo/core';

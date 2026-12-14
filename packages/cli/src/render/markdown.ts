@@ -4,6 +4,7 @@
  * `$GITHUB_STEP_SUMMARY`.
  */
 import type { BaselineDiff } from '@lumen-seo/audit';
+import { isAiCrawlerMatrixDetails } from '@lumen-seo/audit';
 import type { SiteAuditReport } from '@lumen-seo/core';
 
 export interface MarkdownOptions {
@@ -45,6 +46,25 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
       const fix = (g.fixHint ?? 'no fix hint provided').replace(/\|/g, '\\|');
       const rule = g.helpUrl !== undefined ? `[\`${g.ruleId}\`](${g.helpUrl})` : `\`${g.ruleId}\``;
       lines.push(`| ${g.severity} | ${rule} | ${g.affectedPages} | ${fix} |`);
+    }
+  }
+  // #55 R4: the full ai-crawler matrix (one row per data-file token) when the
+  // rule ran and left structured evidence; older reports without details render as before.
+  const matrixDetails = report.pages
+    .flatMap((p) => p.issues)
+    .map((i) => i.evidence.details)
+    .find(isAiCrawlerMatrixDetails);
+  if (matrixDetails !== undefined) {
+    const cell = (s: string): string => s.replace(/\|/g, '\\|');
+    lines.push('', '### AI-crawler matrix', '', '| Token | Vendor | Purpose | Allowed | Matched group | Obeys robots.txt |', '|---|---|---|---|---|---|');
+    for (const r of matrixDetails.matrix) {
+      const obeys =
+        r.note !== undefined
+          ? `${r.obeysRobots} (${r.note}${r.ipListUrl !== undefined ? `; IP list: ${r.ipListUrl}` : ''})`
+          : r.obeysRobots;
+      lines.push(
+        `| ${cell(r.token)} | ${cell(r.vendor)} | ${cell(r.purpose)} | ${r.allowed ? 'allowed' : 'blocked'} | ${cell(r.matchedGroup)} | ${cell(obeys)} |`,
+      );
     }
   }
   return `${lines.join('\n')}\n`;

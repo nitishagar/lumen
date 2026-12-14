@@ -21,9 +21,13 @@ export { buildBaseline, diffAgainstBaseline, diffReports } from './baseline.js';
 export { resolveAuditConfig } from './config.js';
 export type { BaselineDiff, BaselineEntry, BaselineFile } from './baseline.js';
 
+/** ai-crawler-access structured evidence (#55) — the CLI renderers read this. */
+export { isAiCrawlerMatrixDetails } from './rules/ai-search.js';
+export type { AiCrawlerMatrixDetails, AiCrawlerMatrixRow } from './rules/ai-search.js';
+
 /** Scorer (A7) and sanitizers (I13) — exported for P4 consumers and reuse. */
 export { WEIGHT, scorePage, scoreReport } from './report/score.js';
-export { sanitizeIssue, sanitizeText } from './report/sanitize.js';
+export { sanitizeIssue, sanitizeJson, sanitizeText } from './report/sanitize.js';
 export { reportIdFor } from './report/id.js';
 
 export type {

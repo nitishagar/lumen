@@ -4,14 +4,19 @@
  * llms.txt carries the plain "unproven proposal" disclaimer; missing
  * evidence reports unknown, never a pass.
  */
-import type { Issue, Severity } from '@lumen-seo/core';
-import { robotsMatrix } from '@lumen-seo/core';
+import type { Issue, RobotsMatchedGroup, Severity, TrainingPreference } from '@lumen-seo/core';
+import { robotsMatrixDetailed, SHARED_TRAINING_TOKEN } from '@lumen-seo/core';
 import type { SiteRule } from '../types.js';
+import type { AiAgentObeysRobots, AiAgentPurpose, AiUserAgentEntry } from '../data/ai-user-agents.js';
+import { AI_USER_AGENTS } from '../data/ai-user-agents.js';
 
 /**
  * Vendored AI user-agent tokens (E1.7 FR-1). training = model-crawling;
- * retrieval = live search/assistant fetching. Update via a PR that bumps
- * `asOf` — the provenance (asOf + sourceUrl) is recorded in the report.
+ * retrieval = live search/assistant fetching.
+ *
+ * @deprecated Since #55: kept for one release so plugins don't break. Use
+ * `AI_USER_AGENTS` from `../data/ai-user-agents.js` instead. The
+ * `training`/`retrieval` arrays still hold today's exact 10 tokens (D7).
  */
 export const AI_CRAWLER_UAS = Object.freeze({
   asOf: '2026-09-01',
@@ -22,6 +27,66 @@ export const AI_CRAWLER_UAS = Object.freeze({
 
 export const LLMS_TXT_DISCLAIMER =
   'llms.txt is a PROPOSAL (llmstxt.org) with unproven ranking impact — treat it as speculative hygiene, not a verified ranking factor.';
+
+/** Label carried by every row whose vendor says robots.txt may not apply (R5). */
+export const MAY_NOT_APPLY_LABEL = 'robots.txt may not apply';
+
+/** One structured matrix row in `evidence.details` (R3). `line` is null when no rule decided. */
+export type AiCrawlerMatrixRow = {
+  token: string;
+  vendor: string;
+  purpose: AiAgentPurpose;
+  allowed: boolean;
+  matchedGroup: RobotsMatchedGroup;
+  line: number | null;
+  obeysRobots: AiAgentObeysRobots;
+  note?: string;
+  ipListUrl?: string;
+};
+
+/** Structured matrix evidence: the full per-token matrix, provenance, and vendor sources. */
+export type AiCrawlerMatrixDetails = {
+  kind: 'ai-crawler-matrix';
+  asOf: string;
+  schemaVersion: number;
+  preference: TrainingPreference;
+  matrix: AiCrawlerMatrixRow[];
+  sources: { vendor: string; sourceUrl: string }[];
+};
+
+/** Renderer guard: is this `evidence.details` an ai-crawler matrix? */
+export const isAiCrawlerMatrixDetails = (value: unknown): value is AiCrawlerMatrixDetails => {
+  if (typeof value !== 'object' || value === null) return false;
+  const d = value as Record<string, unknown>;
+  return (
+    d.kind === 'ai-crawler-matrix' &&
+    typeof d.asOf === 'string' &&
+    typeof d.schemaVersion === 'number' &&
+    typeof d.preference === 'string' &&
+    Array.isArray(d.matrix) &&
+    (d.matrix as unknown[]).every(
+      (r) => typeof r === 'object' && r !== null && typeof (r as Record<string, unknown>).token === 'string',
+    ) &&
+    Array.isArray(d.sources)
+  );
+};
+
+const PREFERENCE_WORD: Record<TrainingPreference, string> = { support: 'supported', oppose: 'opposed', unset: 'unset' };
+
+interface PurposeCounts {
+  allowed: number;
+  total: number;
+  blockedNames: string[];
+}
+
+/** ` (blocked: A, B +N more)` — capped so the summary line stays ≤240 chars (R2). */
+const blockedSuffix = (blockedNames: readonly string[], maxNames: number): string => {
+  if (blockedNames.length === 0) return '';
+  if (maxNames === 0) return ` (${blockedNames.length} blocked)`;
+  const shown = blockedNames.slice(0, maxNames).join(', ');
+  const rest = blockedNames.length > maxNames ? ` +${blockedNames.length - maxNames} more` : '';
+  return ` (blocked: ${shown}${rest})`;
+};
 
 export const aiCrawlerAccess = (severity: Severity): SiteRule => ({
   id: 'ai-crawler-access',
@@ -41,54 +106,104 @@ export const aiCrawlerAccess = (severity: Severity): SiteRule => ({
         },
       ];
     }
-    if (ctx.robots.outcome === 'absent' || ctx.robots.body === null) {
-      // RFC 9309: no robots.txt = unrestricted. Honest allow-all, not unknown.
-      const all = [...AI_CRAWLER_UAS.training, ...AI_CRAWLER_UAS.retrieval];
-      return [
-        {
-          ruleId: 'ai-crawler-access',
-          severity,
-          message: `AI-crawler matrix (robots.txt absent — all crawlers unrestricted per RFC 9309): ${all.join(', ')}:allow. lumen reports the matrix only; a TRAINING policy is the owner's choice — lumen makes no recommendation.`,
-          evidence: { selector: 'robots.txt' },
-          url,
-          fixHint: 'no action needed; add a robots.txt only if you want to restrict AI crawlers',
-        },
-      ];
+    // RFC 9309: no robots.txt = unrestricted. Honest allow-all, not unknown —
+    // the matrix still rides in details (R8).
+    const absent = ctx.robots.outcome === 'absent' || ctx.robots.body === null;
+    const detailed = robotsMatrixDetailed(absent ? null : ctx.robots.body, url, AI_USER_AGENTS.entries);
+    const byToken = new Map(detailed.map((r) => [r.token, r]));
+    const matrix: AiCrawlerMatrixRow[] = AI_USER_AGENTS.entries.map((e: AiUserAgentEntry) => {
+      const row = byToken.get(e.token);
+      return {
+        token: e.token,
+        vendor: e.vendor,
+        purpose: e.purpose,
+        allowed: row?.allowed ?? true,
+        matchedGroup: row?.matchedGroup ?? 'none',
+        line: row?.line ?? null,
+        obeysRobots: e.obeysRobots,
+        ...(e.obeysRobots === 'partial'
+          ? { note: MAY_NOT_APPLY_LABEL }
+          : row?.note !== undefined
+            ? { note: row.note }
+            : {}),
+        ...(e.ipListUrl !== undefined ? { ipListUrl: e.ipListUrl } : {}),
+      };
+    });
+    const shared = byToken.get(SHARED_TRAINING_TOKEN);
+    const preference: TrainingPreference = shared?.preference ?? 'unset';
+    const counts = (purpose: AiAgentPurpose, excludeShared: boolean): PurposeCounts => {
+      const rows = matrix.filter((r) => r.purpose === purpose && (!excludeShared || r.token !== SHARED_TRAINING_TOKEN));
+      return {
+        allowed: rows.filter((r) => r.allowed).length,
+        total: rows.length,
+        blockedNames: rows.filter((r) => !r.allowed).map((r) => r.token),
+      };
+    };
+    const search = counts('search', false);
+    const training = counts('training', true);
+    const userFetch = matrix.filter((r) => r.purpose === 'user-fetch');
+    const userFetchExempt = userFetch.filter((r) => r.obeysRobots === 'partial').length;
+    const control = matrix.filter((r) => r.purpose === 'control');
+    const controlOptedOut = control.filter((r) => !r.allowed).length;
+    const other = matrix.filter((r) => r.purpose === 'ads' || r.purpose === 'preview' || r.purpose === 'generic');
+    const otherBlocked = other.filter((r) => !r.allowed).length;
+    const prefix = absent ? 'AI-crawler matrix (robots.txt absent — all allowed): ' : 'AI-crawler matrix: ';
+    const buildSummary = (maxNames: number): string =>
+      `${prefix}search ${search.allowed}/${search.total} allowed${blockedSuffix(search.blockedNames, maxNames)}, ` +
+      `training ${training.allowed}/${training.total} allowed${blockedSuffix(training.blockedNames, maxNames)}, ` +
+      `training preference: ${PREFERENCE_WORD[preference]}, ` +
+      `${userFetch.length} user-triggered fetchers (robots.txt may not apply to ${userFetchExempt}), ` +
+      `control ${controlOptedOut}/${control.length} opted out, ` +
+      `other ${other.length} (${otherBlocked} blocked).`;
+    // Name blocked tokens when they fit; fall back to counts — the 240-char
+    // cap (I6/R2) holds for every fixture by construction.
+    const message = [2, 1, 0].map(buildSummary).find((s) => s.length <= 240) ?? buildSummary(0);
+    const seenSources = new Map<string, string>();
+    for (const e of AI_USER_AGENTS.entries) {
+      if (!seenSources.has(e.sourceUrl)) seenSources.set(e.sourceUrl, e.vendor);
     }
-    const rows = [
-      ...robotsMatrix(ctx.robots.body, url, AI_CRAWLER_UAS.training).map((r) => ({ ...r, group: 'training' as const })),
-      ...robotsMatrix(ctx.robots.body, url, AI_CRAWLER_UAS.retrieval).map((r) => ({ ...r, group: 'retrieval' as const })),
-    ];
-    const blockedRetrieval = rows.filter((r) => r.group === 'retrieval' && r.allowed === false);
-    // M12: compact group-count summary (the full per-token matrix rides in
-    // evidence.snippet) — never truncated mid-disclaimer.
-    const blockedTraining = rows.filter((r) => r.group === 'training' && r.allowed === false);
-    const parts = [
-      `AI-crawler robots matrix (vendored list asOf ${AI_CRAWLER_UAS.asOf}): training ${AI_CRAWLER_UAS.training.length - blockedTraining.length}/${AI_CRAWLER_UAS.training.length} allowed, retrieval ${AI_CRAWLER_UAS.retrieval.length - blockedRetrieval.length}/${AI_CRAWLER_UAS.retrieval.length} allowed`,
-    ];
-    if (blockedRetrieval.length > 0) {
-      parts.push(
-        `RETRIEVAL bots blocked (${blockedRetrieval.map((r) => r.token).join(', ')}) — usually unintended; hides the site from AI search/assistants`,
-      );
-    }
-    parts.push('lumen reports the matrix only; a TRAINING policy is the owner\'s choice — no recommendation.');
-    const message = parts.join(' — ');
-    return [
+    const details: AiCrawlerMatrixDetails = {
+      kind: 'ai-crawler-matrix',
+      asOf: AI_USER_AGENTS.asOf,
+      schemaVersion: AI_USER_AGENTS.schemaVersion,
+      preference,
+      matrix,
+      sources: [...seenSources].map(([sourceUrl, vendor]) => ({ vendor, sourceUrl })),
+    };
+    const issues: Issue[] = [
       {
         ruleId: 'ai-crawler-access',
         severity,
         message,
-        evidence: {
-          selector: 'robots.txt',
-          snippet: rows.map((r) => `${r.token}:${r.allowed === true ? 'allow' : r.allowed === false ? 'block' : 'unknown'}`).join(' ').slice(0, 280),
-        },
+        evidence: { selector: 'robots.txt', details },
         url,
         fixHint:
-          blockedRetrieval.length > 0
-            ? `if the block is unintended, allow the retrieval bots in robots.txt (${blockedRetrieval.map((r) => r.token).join(', ')})`
-            : 'no action needed for retrieval access; training policy is the owner\'s choice',
+          search.blockedNames.length > 0
+            ? `if the block is unintended, add explicit Allow groups for: ${search.blockedNames.slice(0, 3).join(', ')}${search.blockedNames.length > 3 ? ` +${search.blockedNames.length - 3} more` : ''} (training policy is the owner's choice)`
+            : 'no action needed for search access; training policy is the owner\'s choice',
       },
     ];
+    // Contradiction (info, I10/R6): a vendor's search bot blocked via `*`
+    // while its training bot is explicitly allowed — usually unintended. The
+    // reverse split (training blocked, search allowed) is common and stays silent.
+    if (!absent) {
+      const vendors = [...new Set(matrix.map((r) => r.vendor))].filter((v) => v !== '(shared)');
+      for (const vendor of vendors) {
+        const searchBlocked = matrix.filter((r) => r.vendor === vendor && r.purpose === 'search' && !r.allowed && r.matchedGroup === 'star');
+        const trainingAllowed = matrix.filter((r) => r.vendor === vendor && r.purpose === 'training' && r.token !== SHARED_TRAINING_TOKEN && r.allowed && r.matchedGroup === 'own');
+        if (searchBlocked.length > 0 && trainingAllowed.length > 0) {
+          issues.push({
+            ruleId: 'ai-crawler-access',
+            severity,
+            message: `${vendor}'s search bot (${searchBlocked.map((r) => r.token).join(', ')}) is blocked by the * group while its training bot (${trainingAllowed.map((r) => r.token).join(', ')}) is allowed — the * block may be broader than intended.`,
+            evidence: { selector: 'robots.txt', details },
+            url,
+            fixHint: `if the split is unintended, add an explicit Allow group for ${searchBlocked.map((r) => r.token).join(', ')} (training policy is the owner's choice)`,
+          });
+        }
+      }
+    }
+    return issues;
   },
 });
 

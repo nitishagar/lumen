@@ -44,7 +44,7 @@ const rules: readonly Rule[] = [
   { id: 'security-headers', severity: 'info', categories: ['technical', 'integrity'], fires: 'on https: HSTS, X-Content-Type-Options, or CSP missing (presence only — not a security grade)' },
   { id: 'twitter-card-missing', severity: 'info', categories: ['social'], fires: 'twitter:card absent while Open Graph tags are present' },
   { id: 'thin-content', severity: 'info', categories: ['content', 'integrity'], fires: 'visible text below the word threshold (default 200 — the threshold used is in the message)' },
-  { id: 'ai-crawler-access', severity: 'info', categories: ['ai-search'], fires: 'always (site rule) — reports the robots.txt matrix for the vendored AI user-agent list; never recommends a training policy' },
+  { id: 'ai-crawler-access', severity: 'info', categories: ['ai-search'], fires: 'always (site rule) — reports the robots.txt matrix for the versioned AI user-agent data file (34 tokens + the __usage_ai-training preference signal); full matrix in structured evidence, rendered as a table; never recommends a training policy' },
   { id: 'llms-txt', severity: 'info', categories: ['ai-search'], fires: 'always (site rule) — checks /llms.txt presence and llmstxt.org shape (a proposal with unproven impact)' },
   { id: 'content-in-raw-html', severity: 'warning', categories: ['ai-search'], fires: 'SPA-shell signature with few visible words in the server HTML (HEURISTIC — primary content probably needs JavaScript)' },
 ];

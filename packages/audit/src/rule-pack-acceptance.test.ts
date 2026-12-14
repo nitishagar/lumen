@@ -3,12 +3,15 @@
  * fixtures the PRD demands, AI-matrix semantics, and UA provenance in the
  * report. FakeFetcher only — zero network.
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { runSiteAudit } from './run.js';
 import { FakeFetcher } from './testing/fake-fetcher.js';
 import type { FakeRoute } from './testing/fake-fetcher.js';
 import { makeTestDeps } from './testing/deps.js';
-import { AI_CRAWLER_UAS } from './rules/ai-search.js';
+import { LumenRobotsUnreachableError } from './types.js';
+import { AI_USER_AGENTS } from './data/ai-user-agents.js';
+import { isAiCrawlerMatrixDetails, MAY_NOT_APPLY_LABEL } from './rules/ai-search.js';
 
 const ORIGIN = 'https://example.com';
 
@@ -93,27 +96,188 @@ describe('honest-unknown fixtures (E1.6 AC)', () => {
   });
 });
 
-describe('AI-crawler matrix (E1.7)', () => {
-  it('retrieval bots blocked → flagged; training policy never advised', async () => {
+describe('AI-crawler matrix (#55 R-cases)', () => {
+  const robotsFixture = (name: string): string =>
+    readFileSync(new URL(`./testing/fixtures/robots/${name}`, import.meta.url), 'utf8');
+  const R1_BODY = 'User-agent: *\nAllow: /\n\nUser-agent: OAI-SearchBot\nDisallow: /\n\nUser-agent: GPTBot\nDisallow: /\n';
+  // Fixtures that Disallow:/ via `*` must still Allow:/ the lumen crawler group,
+  // or the audit gate refuses the seed before any rule runs (run.ts throws
+  // LumenSeedDisallowedError). The lumen group touches no data-file token.
+  const R6_BODY = 'User-agent: *\nDisallow: /\n\nUser-agent: GPTBot\nAllow: /\n\nUser-agent: lumen\nAllow: /\n';
+  const R6_REVERSE_BODY = 'User-agent: *\nAllow: /\n\nUser-agent: GPTBot\nDisallow: /\n';
+  const BLOCK_ALL_BODY = 'User-agent: *\nDisallow: /\n\nUser-agent: lumen\nAllow: /\n';
+  const matrixIssues = (report: Awaited<ReturnType<typeof audit>>) =>
+    report.pages.flatMap((p) => p.issues).filter((i) => i.ruleId === 'ai-crawler-access');
+
+  it('R1: one search bot blocked (named) and one training bot blocked; preference unset; no advice', async () => {
     const report = await audit({
-      [`${ORIGIN}/robots.txt`]: { status: 200, contentType: 'text/plain', body: 'User-agent: *\nAllow: /\n\nUser-agent: OAI-SearchBot\nDisallow: /\n\nUser-agent: GPTBot\nDisallow: /\n' },
+      [`${ORIGIN}/robots.txt`]: { status: 200, contentType: 'text/plain', body: R1_BODY },
     });
-    const matrix = report.pages.flatMap((p) => p.issues).find((i) => i.ruleId === 'ai-crawler-access');
-    // M12: the message carries group counts; the per-token matrix rides in evidence.snippet.
-    expect(matrix?.message).toContain('training 5/6 allowed');
-    expect(matrix?.message).toContain('retrieval 3/4 allowed');
-    expect(matrix?.message).toContain('RETRIEVAL bots blocked (OAI-SearchBot)');
-    expect(matrix?.evidence.snippet).toContain('OAI-SearchBot:block');
-    expect(matrix?.evidence.snippet).toContain('GPTBot:block');
-    expect(matrix?.evidence.snippet).toContain('PerplexityBot:allow');
+    const issues = matrixIssues(report);
+    expect(issues).toHaveLength(1); // own-group blocks: no contradiction finding
+    const matrix = issues[0];
+    expect(matrix?.message).toContain('search 7/8 allowed (blocked: OAI-SearchBot)');
+    expect(matrix?.message).toContain('training 6/7 allowed (blocked: GPTBot)');
+    expect(matrix?.message).toContain('preference: unset');
+    // The full matrix rides in structured evidence, not in evidence.snippet.
+    expect(matrix?.evidence.snippet).toBeUndefined();
+    expect(matrix?.evidence.details).toBeDefined();
     expect(matrix?.message.toLowerCase()).not.toMatch(/we recommend blocking|you should block training/);
   });
 
-  it('UA-list provenance (asOf + sourceUrl) is recorded in the report', async () => {
+  it('R2: the summary line stays ≤240 chars for every matrix fixture', async () => {
+    const bodies = [R1_BODY, R6_BODY, R6_REVERSE_BODY, BLOCK_ALL_BODY, robotsFixture('cloudflare-managed.txt')];
+    for (const body of bodies) {
+      const report = await audit({
+        [`${ORIGIN}/robots.txt`]: { status: 200, contentType: 'text/plain', body },
+      });
+      for (const i of matrixIssues(report)) {
+        expect(i.message.length, `${body.slice(0, 40)}…`).toBeLessThanOrEqual(240);
+      }
+    }
+    const absent = await audit({
+      [`${ORIGIN}/robots.txt`]: { status: 404, contentType: 'text/plain', body: '' },
+    });
+    for (const i of matrixIssues(absent)) {
+      expect(i.message.length, 'absent').toBeLessThanOrEqual(240);
+    }
+  });
+
+  it('R3: JSON details carry one row per data-file token with the full field set', async () => {
+    const report = await audit({
+      [`${ORIGIN}/robots.txt`]: { status: 200, contentType: 'text/plain', body: R1_BODY },
+    });
+    const details = matrixIssues(report)[0]?.evidence.details;
+    expect(isAiCrawlerMatrixDetails(details)).toBe(true);
+    if (!isAiCrawlerMatrixDetails(details)) return;
+    expect(details.asOf).toBe(AI_USER_AGENTS.asOf);
+    expect(details.schemaVersion).toBe(AI_USER_AGENTS.schemaVersion);
+    expect(details.matrix).toHaveLength(AI_USER_AGENTS.entries.length);
+    for (const row of details.matrix) {
+      expect(row.token).toMatch(/^[A-Za-z_-]+$/);
+      expect(typeof row.vendor).toBe('string');
+      expect(typeof row.purpose).toBe('string');
+      expect(typeof row.allowed).toBe('boolean');
+      expect(typeof row.matchedGroup).toBe('string');
+      expect('line' in row, `${row.token} has line`).toBe(true);
+      expect(row.line === null || typeof row.line === 'number').toBe(true);
+      expect(typeof row.obeysRobots).toBe('string');
+    }
+    expect(details.sources.length).toBeGreaterThan(0);
+    for (const s of details.sources) {
+      expect(s.sourceUrl.startsWith('https://')).toBe(true);
+    }
+  });
+
+  it('R5 (JSON side): may-not-apply rows carry the label and the vendor IP list URL', async () => {
+    const report = await audit({
+      [`${ORIGIN}/robots.txt`]: { status: 200, contentType: 'text/plain', body: R1_BODY },
+    });
+    const details = matrixIssues(report)[0]?.evidence.details;
+    expect(isAiCrawlerMatrixDetails(details)).toBe(true);
+    if (!isAiCrawlerMatrixDetails(details)) return;
+    const byToken = new Map(details.matrix.map((r) => [r.token, r]));
+    for (const token of ['ChatGPT-User', 'Google-Agent', 'Perplexity-User', 'Amzn-User', 'meta-externalfetcher']) {
+      expect(byToken.get(token)?.note, token).toBe(MAY_NOT_APPLY_LABEL);
+    }
+    expect(byToken.get('ChatGPT-User')?.ipListUrl).toBe('https://openai.com/chatgpt-user.json');
+    expect(byToken.get('Perplexity-User')?.ipListUrl).toBe('https://www.perplexity.ai/perplexity-user.json');
+  });
+
+  it('R6: contradiction fires for star-blocked search + own-allowed training, not the reverse', async () => {
+    const report = await audit({
+      [`${ORIGIN}/robots.txt`]: { status: 200, contentType: 'text/plain', body: R6_BODY },
+    });
+    const issues = matrixIssues(report);
+    expect(issues).toHaveLength(2);
+    const contra = issues.find((i) => i.message.includes('blocked by the * group'));
+    expect(contra?.severity).toBe('info');
+    expect(contra?.message).toContain("OpenAI's search bot");
+    expect(contra?.message).toContain('OAI-SearchBot');
+    expect(contra?.message).toContain('GPTBot');
+    expect(contra?.message).toContain('is allowed');
+
+    const reverse = await audit({
+      [`${ORIGIN}/robots.txt`]: { status: 200, contentType: 'text/plain', body: R6_REVERSE_BODY },
+    });
+    // Training blocked while search is allowed is common and deliberate: silent.
+    expect(matrixIssues(reverse)).toHaveLength(1);
+  });
+
+  it('R8: bypassed → matrix unknown; absent → all-allowed rows; 5xx/429 → unreachable, no matrix', async () => {
+    const bypassed = await audit({}, { respectRobots: false });
+    const bypassedIssues = matrixIssues(bypassed);
+    expect(bypassedIssues).toHaveLength(1);
+    expect(bypassedIssues[0]?.message).toContain('matrix unknown');
+
+    const absent = await audit({
+      [`${ORIGIN}/robots.txt`]: { status: 404, contentType: 'text/plain', body: '' },
+    });
+    const absentIssues = matrixIssues(absent);
+    expect(absentIssues).toHaveLength(1);
+    expect(absentIssues[0]?.message).toContain('robots.txt absent');
+    const details = absentIssues[0]?.evidence.details;
+    expect(isAiCrawlerMatrixDetails(details)).toBe(true);
+    if (!isAiCrawlerMatrixDetails(details)) return;
+    expect(details.preference).toBe('unset');
+    for (const row of details.matrix) {
+      expect(row.allowed, row.token).toBe(true);
+      expect(row.matchedGroup, row.token).toBe('none');
+    }
+
+    for (const status of [500, 503, 429]) {
+      await expect(
+        audit({ [`${ORIGIN}/robots.txt`]: { status, contentType: 'text/plain', body: 'nope' } }),
+        `robots ${status}`,
+      ).rejects.toThrow(LumenRobotsUnreachableError);
+    }
+  });
+
+  it('R9: no message or fixHint in any matrix fixture recommends a training policy', async () => {
+    const bodies = [R1_BODY, R6_BODY, R6_REVERSE_BODY, BLOCK_ALL_BODY, robotsFixture('cloudflare-managed.txt')];
+    const texts: string[] = [];
+    for (const body of bodies) {
+      const report = await audit({
+        [`${ORIGIN}/robots.txt`]: { status: 200, contentType: 'text/plain', body },
+      });
+      for (const i of matrixIssues(report)) {
+        texts.push(i.message, i.fixHint ?? '');
+      }
+    }
+    const absent = await audit({ [`${ORIGIN}/robots.txt`]: { status: 404, contentType: 'text/plain', body: '' } });
+    for (const i of matrixIssues(absent)) texts.push(i.message, i.fixHint ?? '');
+    expect(texts.length).toBeGreaterThan(5);
+    for (const t of texts) {
+      expect(t, t).not.toMatch(/(should|recommend(ed)?)\s+(block|allow|disallow)/i);
+    }
+  });
+
+  it('R10: Cloudflare managed robots.txt — eight own-group blocks, search allowed via star, unset preference', async () => {
+    const report = await audit({
+      [`${ORIGIN}/robots.txt`]: { status: 200, contentType: 'text/plain', body: robotsFixture('cloudflare-managed.txt') },
+    });
+    const details = matrixIssues(report)[0]?.evidence.details;
+    expect(isAiCrawlerMatrixDetails(details)).toBe(true);
+    if (!isAiCrawlerMatrixDetails(details)) return;
+    const byToken = new Map(details.matrix.map((r) => [r.token, r]));
+    // The eight managed Disallow groups (the Content-signal line parses inertly).
+    for (const token of ['Amazonbot', 'Applebot-Extended', 'Bytespider', 'CCBot', 'ClaudeBot', 'Google-Extended', 'GPTBot', 'meta-externalagent']) {
+      expect(byToken.get(token)?.allowed, token).toBe(false);
+      expect(byToken.get(token)?.matchedGroup, token).toBe('own');
+    }
+    for (const token of ['OAI-SearchBot', 'Claude-SearchBot', 'PerplexityBot']) {
+      expect(byToken.get(token)?.allowed, token).toBe(true);
+      expect(byToken.get(token)?.matchedGroup, token).toBe('star');
+    }
+    expect(details.preference).toBe('unset');
+  });
+
+  it('R7: data-file provenance (asOf + schema) is recorded in the report', async () => {
     const report = await audit({});
     const warnings = report.configSnapshot.discoveryWarnings as string[];
-    expect(warnings.some((w) => w === `ai_crawler_uas_asOf:${AI_CRAWLER_UAS.asOf}`)).toBe(true);
-    expect(warnings.some((w) => w.startsWith('ai_crawler_uas_source:'))).toBe(true);
+    expect(warnings.some((w) => w === `ai_user_agents_asOf:${AI_USER_AGENTS.asOf}`)).toBe(true);
+    expect(warnings.some((w) => w === `ai_user_agents_schema:${AI_USER_AGENTS.schemaVersion}`)).toBe(true);
+    expect(warnings.some((w) => w.startsWith('ai_crawler_uas_'))).toBe(false);
   });
 
   it('a hostile JSON-LD size bomb is bounded: the byte cap truncates with a notice, no hang', async () => {

@@ -22,7 +22,7 @@ import { normalizeKey } from './crawl/url-normalize.js';
 import type { CrawlGate, CrawledPage } from './crawl/crawler.js';
 import { createRuleSet } from './rules/rule-set.js';
 import type { LlmsTxtEvidence, RobotsEvidence, RuleContext, SiteContext, SiteRule, SitemapEvidence } from './types.js';
-import { AI_CRAWLER_UAS } from './rules/ai-search.js';
+import { AI_USER_AGENTS } from './data/ai-user-agents.js';
 import { SCHEMA_REQUIRED_PROPS_VERSION } from './rules/integrity.js';
 import { robotsGate } from './crawl/robots-policy.js';
 import { RateLimiter } from './crawl/rate-limiter.js';
@@ -139,10 +139,10 @@ export const runSiteAudit = async (
   if (ruleSet.siteRules.length >= 0 && 'structured-data-required-props' in ruleSet.effectiveSeverity) {
     warnings.push(`schema_required_props_version:${SCHEMA_REQUIRED_PROPS_VERSION}`);
   }
-  // E1.7 AC: the vendored UA list's provenance rides in the report.
+  // #55 (I9): the versioned data file's provenance rides in the report.
   if (ruleSet.siteRules.some((r) => r.id === 'ai-crawler-access')) {
-    warnings.push(`ai_crawler_uas_asOf:${AI_CRAWLER_UAS.asOf}`);
-    warnings.push(`ai_crawler_uas_source:${AI_CRAWLER_UAS.sourceUrl}`);
+    warnings.push(`ai_user_agents_asOf:${AI_USER_AGENTS.asOf}`);
+    warnings.push(`ai_user_agents_schema:${AI_USER_AGENTS.schemaVersion}`);
   }
   const siteIssues = runSiteRules(ruleSet.siteRules, {
     seed: { url: seed.href, status: seedRowStatus(result.pages, seed) },

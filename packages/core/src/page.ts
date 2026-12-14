@@ -22,10 +22,12 @@ export interface PageContext {
   robotsAllowed: boolean;
 }
 
-/** `Issue.evidence{selector?, snippet?}` — observed evidence only (I3). */
+/** `Issue.evidence{selector?, snippet?, details?}` — observed evidence only (I3). */
 export interface IssueEvidence {
   selector?: string;
   snippet?: string;
+  /** Optional rule-defined structured evidence (plain JSON, e.g. the ai-crawler-access matrix). */
+  details?: Record<string, unknown>;
 }
 
 /** `Issue{ruleId, severity, message, evidence{selector?,snippet?}, fixHint?}` + additive `url?`/`helpUrl?` (A12, E1.2). */

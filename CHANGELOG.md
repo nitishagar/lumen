@@ -6,6 +6,26 @@ All notable changes to lumen are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **AI user-agent data file (#55)**: `ai-crawler-access` now reads a versioned,
+  frozen data file (34 vendor-documented tokens plus the shared
+  `__usage_ai-training` training-preference signal) with per-token purpose,
+  robots.txt obedience, documented fallbacks (Applebot and Google-CloudVertexBot
+  follow Googlebot groups), and vendor source URLs. The rule reports a short
+  summary plus the full matrix as structured evidence (`evidence.details`,
+  new optional field), rendered as a table in `--format md|html`; the HTML
+  footer lists the vendor sources. A contradiction finding (info) fires when a
+  vendor's search bot is blocked by the `*` group while its training bot is
+  explicitly allowed. Provenance warnings are now `ai_user_agents_asOf:<date>`
+  and `ai_user_agents_schema:<n>` (replacing `ai_crawler_uas_*`).
+
+### Deprecated
+
+- `AI_CRAWLER_UAS` (`@lumen-seo/audit` rule module) is deprecated in favour of
+  the versioned data file; its `training`/`retrieval` arrays still hold the
+  same 10 tokens for one release.
+
 ## [0.3.0] — 2026-09-30
 
 ### Added
