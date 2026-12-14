@@ -5,7 +5,9 @@
  * - the pure SSRF guard + scheme whitelist, re-validated on EVERY redirect hop
  *   (I12/SC-10/SC-13), plus pre-connect validation of DNS results through the
  *   injectable `resolve` seam on Node (BA-7);
- * - a fixed, unsuppressible User-Agent (SC-12);
+ * - a fixed User-Agent by default (SC-12); an explicit per-call probe
+ *   suffix (`FetchCallInit.probeToken`, built only by
+ *   `buildProbeUserAgent`) is the sole exception;
  * - a per-attempt timeout composed with the caller's AbortSignal (I14/F3);
  * - bounded retries (GET/HEAD only; network errors, 429, 5xx retryable —
  *   BA-5) with exponential backoff + full jitter and Retry-After honoring
@@ -19,7 +21,7 @@
 import { AbortedError, RedirectError, RetryAfterCapError, RetryExhaustedError, SsrfBlockedError, TimeoutError, UnsupportedSchemeError } from './errors.js';
 import type { SsrfPolicy } from './private-scope.js';
 import { isAllowedScheme, isBlockedHost, isBlockedIpAddress, isIpLiteral } from './ssrf.js';
-import { USER_AGENT } from './ua.js';
+import { USER_AGENT, buildProbeUserAgent } from './ua.js';
 
 /**
  * Per-request overrides carried on the fetch init. `timeoutMs` raises the
@@ -29,6 +31,14 @@ import { USER_AGENT } from './ua.js';
  */
 export interface FetchCallInit extends RequestInit {
   timeoutMs?: number;
+  /**
+   * Stage 1 probe seam: when present and a valid probe token, every
+   * attempt/hop of this call carries `buildProbeUserAgent(token)` instead of
+   * the fixed UA. Invalid tokens throw `ConfigError` before any network.
+   * Survives retries and redirect hops (a plain init field, like
+   * `timeoutMs`); stripped before the transport call.
+   */
+  probeToken?: string;
 }
 
 export interface Fetcher {
@@ -84,6 +94,18 @@ const defaultSleep = (ms: number): Promise<void> =>
   new Promise<void>((resolve) => {
     setTimeout(resolve, ms);
   });
+
+/**
+ * Per-call fields the fetcher consumes itself; stripped before the transport
+ * call so fakes and narrow transports never see them. Later stages add
+ * field names here only.
+ */
+const stripCallFields = (init: FetchCallInit): RequestInit => {
+  const { timeoutMs: _perCallTimeout, probeToken: _probeToken, ...transportInit } = init;
+  void _perCallTimeout;
+  void _probeToken;
+  return transportInit;
+};
 
 export const createFetcher = (opts: FetcherOptions = {}): Fetcher => {
   const {
@@ -160,9 +182,11 @@ export const createFetcher = (opts: FetcherOptions = {}): Fetcher => {
     }
 
     const headers = new Headers(init.headers);
-    headers.set('user-agent', USER_AGENT); // fixed, unsuppressible (SC-12)
-    const { timeoutMs: _perCallTimeout, ...transportInit } = init as FetchCallInit;
-    void _perCallTimeout;
+    // Fixed by default (SC-12); the per-call probe suffix is the only
+    // exception, and it wins only via the builder (validated in `fetch()`).
+    const probeToken = (init as FetchCallInit).probeToken;
+    headers.set('user-agent', probeToken === undefined ? USER_AGENT : buildProbeUserAgent(probeToken));
+    const transportInit = stripCallFields(init as FetchCallInit);
     const composedInit: RequestInit = { ...transportInit, method, headers, signal: controller.signal };
 
     try {
@@ -312,6 +336,10 @@ export const createFetcher = (opts: FetcherOptions = {}): Fetcher => {
     async fetch(url: URL, init: FetchCallInit = {}): Promise<Response> {
       const signal = init.signal ?? undefined;
       if (signal?.aborted) throw new AbortedError(label);
+      // Probe token validated before any network (throws ConfigError);
+      // `attemptOnce` re-derives the same builder output per attempt, so the
+      // retry/redirect loops stay untouched.
+      if (init.probeToken !== undefined) buildProbeUserAgent(init.probeToken);
       // Per-call deadline override (positive finite only — anything else
       // falls back to the constructed default); it survives redirect hops.
       const override = (init as FetchCallInit).timeoutMs;

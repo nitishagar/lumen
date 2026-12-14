@@ -31,3 +31,19 @@ You will get an acknowledgment and a timeline in the advisory thread.
   or persisted. Leakage there is in scope.
 - This project is Apache-2.0 licensed; by contributing you agree your
   contributions are licensed under it (see [CONTRIBUTING.md](./CONTRIBUTING.md)).
+
+## User-Agent identity
+
+- Every request lumen sends carries the fixed `lumen/<version>
+  (+https://github.com/nitishagar/lumen)` User-Agent (SC-12). Caller-supplied
+  `user-agent` headers are always overridden; the UA can never be suppressed.
+- The sole exception is an explicit per-call probe suffix
+  (`FetchCallInit.probeToken`, CLI-flag-only: `--probe-agents`), which stamps
+  `lumen/<version> (+https://github.com/nitishagar/lumen; probe=<token>)`.
+  The suffix is built only by `buildProbeUserAgent`; tokens are RFC 9309
+  product tokens (letters, `_`, `-`; 1–64 chars), so a token can never break
+  out of the UA comment, and invalid tokens fail before any network.
+- What it is not: the probe suffix does not hide lumen's identity (the lumen
+  prefix and contact URL stay), does not change what is fetched, and does not
+  bypass robots handling — it only lets an operator observe how a site
+  responds to a named crawler token.
