@@ -109,7 +109,7 @@ describe('robots gate (A2 policy table)', () => {
     expect(fetcher.countFor('https://example.com/sitemap.xml')).toBe(1); // probe fallback
     // discoveryWarnings now also carries the #55 data-file provenance (always,
     // when the ai-crawler rule is enabled) — filter it out for this assertion.
-    expect((report.configSnapshot.discoveryWarnings as string[]).filter((w) => !w.startsWith('ai_user_agents_') && !w.startsWith('schema_required_props_version'))).toEqual([]); // provenance warnings excluded
+    expect((report.configSnapshot.discoveryWarnings as string[]).filter((w) => !w.startsWith('ai_user_agents_') && !w.startsWith('schema_required_props_version') && !w.startsWith('bot_challenge_markers'))).toEqual([]); // provenance warnings excluded
   });
 
   it('robots: malformed lines are dropped, valid groups enforced', async () => {

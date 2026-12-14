@@ -24,6 +24,7 @@ import type { AgentRuleRan } from './report/assemble.js';
 import type { LlmsSubpath, LlmsTxtEvidence, MarkdownEvidence, RobotsEvidence, RuleContext, SiteContext, SiteRule, SitemapEvidence } from './types.js';
 import { AI_USER_AGENTS } from './data/ai-user-agents.js';
 import { SCHEMA_REQUIRED_PROPS_VERSION } from './rules/integrity.js';
+import { CHALLENGE_MARKERS_VERSION } from './crawl/challenge.js';
 import { robotsGate } from './crawl/robots-policy.js';
 import { RateLimiter } from './crawl/rate-limiter.js';
 import { discoverSitemaps } from './crawl/sitemap.js';
@@ -194,6 +195,11 @@ export const runSiteAudit = async (
   // E1.6 AC: the vendored required-props table version rides in the report.
   if (ruleSet.siteRules.length >= 0 && 'structured-data-required-props' in ruleSet.effectiveSeverity) {
     warnings.push(`schema_required_props_version:${SCHEMA_REQUIRED_PROPS_VERSION}`);
+  }
+  // #58 stage 2: the challenge-markers table version rides in the report
+  // when the rule runs (same conditional pattern as above).
+  if ('bot-challenge' in ruleSet.effectiveSeverity) {
+    warnings.push(`bot_challenge_markers:${CHALLENGE_MARKERS_VERSION}`);
   }
   // #55 (I9): the versioned data file's provenance rides in the report.
   if (ruleSet.siteRules.some((r) => r.id === 'ai-crawler-access')) {

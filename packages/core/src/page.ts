@@ -12,6 +12,16 @@ import type { Metric } from './provenance.js';
 import type { AgentGroup } from './rules.js';
 import type { Severity } from './severity.js';
 
+/**
+ * A detected bot challenge (#58 stage 2, I7). Defined in core because core
+ * cannot import audit; the audit detector returns this shape.
+ */
+export interface ChallengeDetection {
+  vendor: string;
+  marker: string;
+  confidence: 'high' | 'medium';
+}
+
 /** `PageContext{url, status, headers, dom (cheerio load), bytes, timingMs, robotsAllowed}` */
 export interface PageContext {
   url: URL;
@@ -21,6 +31,8 @@ export interface PageContext {
   bytes: number;
   timingMs: number;
   robotsAllowed: boolean;
+  /** Set when the served body is a bot challenge — content was not audited (#58 stage 2). */
+  challenge?: ChallengeDetection;
 }
 
 /** `Issue.evidence{selector?, snippet?, details?}` — observed evidence only (I3). */

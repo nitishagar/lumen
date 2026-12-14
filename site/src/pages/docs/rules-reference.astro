@@ -25,6 +25,7 @@ const rules: readonly Rule[] = [
   { id: 'redirect-chain', severity: 'warning', categories: ['links', 'technical'], fires: 'page needed two or more redirect hops to resolve' },
   { id: 'robots-noindex', severity: 'info', categories: ['meta', 'technical'], fires: 'noindex via meta robots or X-Robots-Tag header' },
   { id: 'status-error', severity: 'error', categories: ['technical'], fires: 'fetched page status >= 400' },
+  { id: 'bot-challenge', severity: 'warning', categories: ['technical'], fires: 'served body matches a vendored bot-challenge marker (versioned table — the version is in the report); challenge pages run only the safe-rule allow-list' },
   { id: 'insecure-http', severity: 'warning', categories: ['technical'], fires: 'page served over plain http:' },
   { id: 'mixed-content', severity: 'error', categories: ['technical'], fires: 'http: subresources on an https: page' },
   { id: 'response-latency', severity: 'warning', categories: ['performance'], fires: 'measured response time above the threshold (default 1500 ms)' },
@@ -79,13 +80,13 @@ const incompleteExample = `{
   toc={[
     { id: 'severity', label: 'Severity model' },
     { id: 'scoring', label: 'Scoring' },
-    { id: 'rules', label: 'The 38 rules' },
+    { id: 'rules', label: 'The 39 rules' },
     { id: 'overrides', label: 'Overrides' },
     { id: 'examples', label: 'Issue + incomplete reports' },
   ]}
 >
   <p>
-    lumen’s audit engine ships 38 built-in rules across meta, content, links,
+    lumen’s audit engine ships 39 built-in rules across meta, content, links,
     technical, performance, accessibility and social categories. Rules are
     small, evidence-first, and plugin-shaped — the audit engine accepts
     additional rules via the plugin registry.
@@ -117,7 +118,7 @@ const incompleteExample = `{
     was actually audited scores 0 — honest, not generous.
   </p>
 
-  <h2 id="rules">The 38 rules</h2>
+  <h2 id="rules">The 39 rules</h2>
   <table>
     <thead>
       <tr><th scope="col">Rule id</th><th scope="col">Default</th><th scope="col">Categories</th><th scope="col">Fires when</th></tr>

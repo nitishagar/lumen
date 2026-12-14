@@ -49,6 +49,7 @@ export const RULES_CATALOG: readonly RuleCatalogEntry[] = Object.freeze([
   entry('redirect-chain', 'warning', 'link and canonicalize directly to the final URL to avoid redirect chains'),
   entry('robots-noindex', 'info', 'remove the noindex directive (meta or X-Robots-Tag) if the page should be indexed; otherwise link to it from nowhere internal'),
   entry('status-error', 'error', 'fix or remove the broken URL, or return the correct status for the content that is there'),
+  entry('bot-challenge', 'warning', 'this page answers automated fetches with a bot challenge — verify in a browser whether real visitors (and AI crawlers you welcome) see content or the same wall'),
   entry('insecure-http', 'warning', 'serve the page over https: and redirect http: to it'),
   entry('mixed-content', 'error', 'load every subresource over https:'),
   entry('response-latency', 'warning', 'reduce server response time (caching, CDN, less blocking work)'),

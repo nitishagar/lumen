@@ -237,6 +237,9 @@ export const thinContent = (severity: Severity, t: ResolvedThresholds): AuditRul
   severity,
   categories: ['content', 'integrity'],
   check(page): Issue[] {
+    // #58 stage 2: a challenge body is not the page's content (the crawler
+    // allow-list already excludes this rule there; this guards direct callers).
+    if (page.challenge !== undefined) return [];
     const words = visibleWordCount(page.dom);
     if (words >= t.thinContentMinWords) return [];
     return [

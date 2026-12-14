@@ -36,9 +36,17 @@ import { markdownAlternateFromDom, markdownAlternateFromLinkHeader } from '../ru
 import { Frontier } from './frontier.js';
 import type { FrontierEntry } from './frontier.js';
 import { fetchPage } from './fetch-page.js';
+import { detectChallenge } from './challenge.js';
 import { isHtmlContentType, readBodyCapped } from './body-reader.js';
 import type { BodyResult } from './body-reader.js';
 import { normalizeKey } from './url-normalize.js';
+
+/**
+ * Page rules safe to run on a challenge body (#58 stage 2): the challenge
+ * report itself, the status fact, and latency. Everything content-derived
+ * (title/h1/canonical/thin-content/...) never sees a challenge body.
+ */
+const CHALLENGE_SAFE_RULES: ReadonlySet<string> = new Set(['bot-challenge', 'status-error', 'response-latency']);
 
 /** Internal per-page record — everything assembly needs, nothing DOM-shaped retained. */
 export interface CrawledPage {
@@ -202,6 +210,10 @@ export const crawl = async (o: CrawlOptions): Promise<CrawlResult> => {
   const runRules = async (ctx: PageContext, ruleCtx: RuleContext): Promise<Issue[]> => {
     const issues: Issue[] = [];
     for (const rule of o.rules) {
+      // #58 stage 2: a challenge body is not the page's content — only the
+      // safe allow-list runs, so title/h1/canonical/thin-content/etc. never
+      // fire on it.
+      if (ctx.challenge !== undefined && !CHALLENGE_SAFE_RULES.has(rule.id)) continue;
       try {
         const found = await rule.check(ctx, ruleCtx);
         if (!Array.isArray(found)) continue;
@@ -276,6 +288,10 @@ export const crawl = async (o: CrawlOptions): Promise<CrawlResult> => {
       markSkip(entry, 'oversized', { timingMs, finalUrl: finalUrlHref, bytes: body.bytes });
       return;
     }
+    // #58 stage 2: challenge classification at the seam after readBodyCapped
+    // (the detector caps the prefix itself); only HTML pages keep it.
+    const challenge =
+      detectChallenge({ status: res.status, headers: res.headers, bodyPrefix: body.text }) ?? undefined;
     if (!isHtmlContentType(res)) {
       markSkip(entry, 'non_html', { timingMs, finalUrl: finalUrlHref, bytes: body.bytes });
       return;
@@ -300,6 +316,7 @@ export const crawl = async (o: CrawlOptions): Promise<CrawlResult> => {
       bytes: body.bytes,
       timingMs,
       robotsAllowed: o.gate !== undefined ? o.gate.isAllowed(entry.url) : true,
+      ...(challenge === undefined ? {} : { challenge }),
     };
 
     const ruleCtx: RuleContext = { depth: entry.depth, isSeed: entry.key === seedKey, signal };

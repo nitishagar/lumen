@@ -8,6 +8,16 @@ All notable changes to lumen are documented here. The format follows
 
 ### Added
 
+- **Bot-challenge observation (#58 stage 2)**: the core fetcher gains an
+  explicit per-call `observeStatus` opt-in (single attempt — 429/5xx return
+  intact, network errors surface classified; default retry-then-throw
+  unchanged), plus pure versioned detectors for vendor challenge pages
+  (Cloudflare, Akamai, PerimeterX, HUMAN, DataDome, hCaptcha, reCAPTCHA —
+  table version rides in the report) and x402 v2 `PAYMENT-REQUIRED` /
+  `crawler-price` decoding (report-only, never pays). The normal crawl now
+  reports challenge bodies via the new `technical` page rule `bot-challenge`
+  (warning) and runs only the safe-rule allow-list there, so a challenge is
+  never scored as thin content.
 - **Markdown negotiation rule (#59)**: the new `agents`/`understanding`
   site rule `markdown-negotiation` probes `Accept: text/markdown`
   negotiation plus the advertised Markdown alternate (or one `.md` guess)
@@ -132,7 +142,7 @@ All notable changes to lumen are documented here. The format follows
   first. CLI-only (never an MCP tool).
 
 
-- **Two new audit rules (part of the 38 built-in rules this release ships)**: `hreflang-present`
+- **Two new audit rules (part of the 39 built-in rules this release ships)**: `hreflang-present`
   (info) and `duplicate-content` (warning, sha256 body-hash grouping)
   ([#37](https://github.com/nitishagar/lumen/pull/37)).
 - **Audit history**: kind-aware JSONL history store with

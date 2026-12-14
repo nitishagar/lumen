@@ -39,6 +39,13 @@ export interface FetchCallInit extends RequestInit {
    * `timeoutMs`); stripped before the transport call.
    */
   probeToken?: string;
+  /**
+   * Stage 2 observation seam: when `true`, this call makes a single attempt
+   * — 429/5xx responses are returned as-is (no retry, no throw) and network
+   * errors/timeouts surface classified after one attempt. Redirects are
+   * still followed and SSRF-checked. Default `false`: retry-then-throw.
+   */
+  observeStatus?: boolean;
 }
 
 export interface Fetcher {
@@ -101,9 +108,10 @@ const defaultSleep = (ms: number): Promise<void> =>
  * field names here only.
  */
 const stripCallFields = (init: FetchCallInit): RequestInit => {
-  const { timeoutMs: _perCallTimeout, probeToken: _probeToken, ...transportInit } = init;
+  const { timeoutMs: _perCallTimeout, probeToken: _probeToken, observeStatus: _observeStatus, ...transportInit } = init;
   void _perCallTimeout;
   void _probeToken;
+  void _observeStatus;
   return transportInit;
 };
 
@@ -233,6 +241,9 @@ export const createFetcher = (opts: FetcherOptions = {}): Fetcher => {
     attemptTimeoutMs: number,
   ): Promise<Response> => {
     const retryableMethod = method === 'GET' || method === 'HEAD';
+    // Stage 2: explicit per-call opt-in to observe responses intact —
+    // a single attempt, no retry, no throw on retryable statuses.
+    const observe = (init as FetchCallInit).observeStatus === true;
     for (let attempt = 0; ; attempt++) {
       if (signal?.aborted) throw new AbortedError(label);
       let outcome: Response | Error;
@@ -243,7 +254,7 @@ export const createFetcher = (opts: FetcherOptions = {}): Fetcher => {
       }
 
       if (outcome instanceof Response) {
-        if (!isRetryableStatus(outcome.status) || !retryableMethod) return outcome;
+        if (!isRetryableStatus(outcome.status) || !retryableMethod || observe) return outcome;
         if (attempt >= maxRetries) {
           throw new RetryExhaustedError(
             `${label ?? 'request'} to ${url.href} still failing with status ${outcome.status} after ${attempt + 1} attempts`,
@@ -256,6 +267,7 @@ export const createFetcher = (opts: FetcherOptions = {}): Fetcher => {
 
       // Error-class failure. Caller aborts fail fast regardless of budget.
       if (outcome instanceof AbortedError) throw outcome;
+      if (observe) throw outcome; // single attempt: surface the classified error (mirrors the zero-budget path)
       if (attempt >= maxRetries) {
         if (maxRetries === 0) throw outcome; // zero-budget: surface the classified error (e.g. TimeoutError)
         throw new RetryExhaustedError(

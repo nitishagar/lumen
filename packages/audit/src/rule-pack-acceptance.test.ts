@@ -14,6 +14,7 @@ import { LumenRobotsUnreachableError } from './types.js';
 import { AI_USER_AGENTS } from './data/ai-user-agents.js';
 import { isAiCrawlerMatrixDetails, MAY_NOT_APPLY_LABEL } from './rules/ai-search.js';
 import { isAiPolicySourcesDetails } from './rules/ai-policy.js';
+import { BUILT_IN_RULES } from './rules/rule-set.js';
 import type { AiPolicySourcesDetails } from './rules/ai-policy.js';
 
 const ORIGIN = 'https://example.com';
@@ -709,5 +710,49 @@ describe('llms-txt deployment e2e (#57 Phase 2)', () => {
     const issues = llmsIssues(report);
     expect(issues).toHaveLength(1);
     expect(issues[0]!.message).toContain('line 1');
+  });
+});
+
+describe('bot-challenge crawl reporting (#58 stage 2)', () => {
+  const challengeFixture = (name: string): string =>
+    readFileSync(new URL(`./testing/fixtures/challenge/${name}`, import.meta.url), 'utf8');
+  // Site rules still attribute to the seed row; the allow-list governs PAGE rules only.
+  const pageRuleIds = new Set(BUILT_IN_RULES.filter((r) => r.kind === 'page').map((r) => r.id));
+  const SAFE = new Set(['bot-challenge', 'status-error', 'response-latency']);
+  const pageIds = (report: Awaited<ReturnType<typeof audit>>): string[] =>
+    report.pages[0]!.issues.map((i) => i.ruleId).filter((id) => pageRuleIds.has(id));
+
+  it('a 403 challenge seed yields bot-challenge and only safe-rule page issues', async () => {
+    const report = await audit({
+      [`${ORIGIN}/`]: {
+        status: 403,
+        contentType: 'text/html',
+        body: challengeFixture('cloudflare-just-a-moment.html'),
+      },
+    });
+    const ids = pageIds(report);
+    expect(ids).toContain('bot-challenge');
+    expect(ids.every((id) => SAFE.has(id))).toBe(true);
+    expect(ids).not.toContain('thin-content');
+  });
+
+  it('a 200 challenge body likewise yields bot-challenge without thin-content', async () => {
+    const report = await audit({
+      [`${ORIGIN}/`]: { status: 200, contentType: 'text/html', body: challengeFixture('challenge-200.html') },
+    });
+    const ids = pageIds(report);
+    expect(ids).toContain('bot-challenge');
+    expect(ids.every((id) => SAFE.has(id))).toBe(true);
+    expect(ids).not.toContain('thin-content');
+    expect(ids).not.toContain('status-error'); // 200: nothing broken about the status itself
+  });
+
+  it('guard: a normal thin page still yields thin-content and no bot-challenge', async () => {
+    const report = await audit({
+      [`${ORIGIN}/`]: { status: 200, contentType: 'text/html', body: page('<p>tiny</p>') },
+    });
+    const ids = pageIds(report);
+    expect(ids).toContain('thin-content');
+    expect(ids).not.toContain('bot-challenge');
   });
 });

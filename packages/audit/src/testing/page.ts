@@ -1,5 +1,5 @@
 /** PageContext construction for rule tests (cheerio + Headers, no network). */
-import type { PageContext } from '@lumen-seo/core';
+import type { ChallengeDetection, PageContext } from '@lumen-seo/core';
 import { load } from 'cheerio';
 
 export const makePage = (
@@ -10,6 +10,7 @@ export const makePage = (
     headers?: Record<string, string>;
     bytes?: number;
     timingMs?: number;
+    challenge?: ChallengeDetection;
   } = {},
 ): PageContext => ({
   url: new URL(o.url ?? 'https://example.com/page'),
@@ -19,4 +20,5 @@ export const makePage = (
   bytes: o.bytes ?? html.length,
   timingMs: o.timingMs ?? 10,
   robotsAllowed: true,
+  ...(o.challenge === undefined ? {} : { challenge: o.challenge }),
 });

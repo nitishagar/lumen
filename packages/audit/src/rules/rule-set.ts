@@ -15,6 +15,7 @@ import { robotsInvalid, sitemapInvalid } from './site.js';
 import { aiCrawlerAccess, llmsTxt } from './ai-search.js';
 import { aiPolicyConsistency } from './ai-policy.js';
 import { markdownNegotiation } from './markdown-negotiation.js';
+import { botChallenge } from './bot-challenge.js';
 import { contentInRawHtml, metaRefreshRedirect, securityHeaders, structuredDataInvalid, structuredDataRequiredProps, thinContent, twitterCardMissing } from './integrity.js';
 import { brokenExternalLink, canonicalTargetInvalid, hreflangReciprocity, orphanPage, sitemapUrlNonindexable } from './integrity-crawl.js';
 import type { CrawlRule, ResolvedAuditConfig, ResolvedThresholds, SiteRule } from '../types.js';
@@ -58,6 +59,7 @@ export const BUILT_IN_RULES: readonly BuiltinSpec[] = [
   { id: 'redirect-chain', defaultSeverity: 'warning', categories: ['links', 'technical'], make: (s: Severity) => redirectChain(s), kind: 'crawl' },
   { id: 'robots-noindex', defaultSeverity: 'info', categories: ['meta', 'technical'], make: (s: Severity) => robotsNoindex(s), kind: 'page' },
   { id: 'status-error', defaultSeverity: 'error', categories: ['technical'], make: (s: Severity) => statusError(s), kind: 'page' },
+  { id: 'bot-challenge', defaultSeverity: 'warning', categories: ['technical'], make: (s: Severity) => botChallenge(s), kind: 'page' },
   { id: 'insecure-http', defaultSeverity: 'warning', categories: ['technical'], make: (s: Severity, _t, c) => insecureHttp(s, c), kind: 'page' },
   { id: 'mixed-content', defaultSeverity: 'error', categories: ['technical'], make: (s: Severity) => mixedContent(s), kind: 'page' },
   { id: 'response-latency', defaultSeverity: 'warning', categories: ['performance'], make: (s: Severity, t: ResolvedThresholds) => responseLatency(s, t), kind: 'page' },

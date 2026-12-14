@@ -24,6 +24,7 @@ export type {
 export type {
   AgentGroupCounts,
   ByRuleGroup,
+  ChallengeDetection,
   Issue,
   IssueEvidence,
   PageContext,
