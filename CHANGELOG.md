@@ -100,6 +100,26 @@ All notable changes to lumen are documented here. The format follows
   explicitly allowed. Provenance warnings are now `ai_user_agents_asOf:<date>`
   and `ai_user_agents_schema:<n>` (replacing `ai_crawler_uas_*`).
 
+### Changed
+
+- **Agent findings that never gate by default (#55, #56, #60)**: `ai-policy-consistency`
+  now declares `gateDefault: false` because every spec it implements is an IETF
+  draft, W3C CG draft or vendor convention — its findings inform but never fail
+  the CI gate unless `gate.includeDraftSpecs` or a `severityOverrides` entry opts
+  in (the same opt-in as `llms-txt`, `markdown-negotiation` and `ai-bot-wall`).
+  `report.gate.ignoredRuleIds` and the human gate line now name it. The
+  `ai-crawler-access` matrix adds a neutral WAF/IP-list note for user-triggered
+  fetchers (JSON `wafNote`, Markdown/HTML notes) and renders the full matrix in
+  human output under `--verbose`. Human output prints the one-line
+  `ai-policy-consistency` summary (`AI usage signals: N sources found, M
+  conflicts`). Malformed `Content-Usage` response headers and malformed Bing
+  header/meta values now produce an info finding instead of being dropped.
+  `provenance.vendoredData` also carries `bot-challenge-markers` beside the
+  legacy `bot_challenge_markers:<version>` warning. Markdown/HTML agent output
+  gains a section per group with its findings and spec maturity labels; docs
+  expose agent metadata and maturity/no-single-score explanations, and the
+  coverage counts are derived from the data file.
+
 ### Deprecated
 
 - `AI_CRAWLER_UAS` (`@lumen-seo/audit` rule module) is deprecated in favour of
@@ -114,10 +134,12 @@ All notable changes to lumen are documented here. The format follows
   Agent rules declare their group (`access`/`understanding`/`action`/`commerce`),
   the specs they implement (with maturity), external rubric mappings, and
   whether they gate CI — visible in `lumen config show` and the MCP rules
-  catalogue. Draft-spec rules (today: `llms-txt`) report findings but never
-  fail CI unless you opt in with `gate.includeDraftSpecs` in
-  `lumen.config.json`; reports carry `gate`/`groups`/`coverage` blocks, and
-  the new docs page covers the Lighthouse/Cloudflare rubrics.
+  catalogue. Rules that never gate by default (today: `llms-txt`,
+  `ai-policy-consistency`, `markdown-negotiation` and the opt-in
+  `ai-bot-wall`) report findings but never fail CI unless you opt in with
+  `gate.includeDraftSpecs` in `lumen.config.json`; reports carry
+  `gate`/`groups`/`coverage` blocks, and the new docs page covers the
+  Lighthouse/Cloudflare rubrics.
 
 ### Fixed
 

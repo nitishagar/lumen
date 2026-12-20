@@ -12,10 +12,11 @@ import type { FakeRoute } from './testing/fake-fetcher.js';
 import { makeTestDeps } from './testing/deps.js';
 import { LumenRobotsUnreachableError } from './types.js';
 import { AI_USER_AGENTS } from './data/ai-user-agents.js';
-import { isAiCrawlerMatrixDetails, MAY_NOT_APPLY_LABEL } from './rules/ai-search.js';
+import { isAiCrawlerMatrixDetails, MAY_NOT_APPLY_LABEL, wafNoteFor } from './rules/ai-search.js';
 import { isAiPolicySourcesDetails } from './rules/ai-policy.js';
 import { BUILT_IN_RULES } from './rules/rule-set.js';
 import type { AiPolicySourcesDetails } from './rules/ai-policy.js';
+import { CHALLENGE_MARKERS_AS_OF, CHALLENGE_MARKERS_VERSION } from './crawl/challenge.js';
 
 const ORIGIN = 'https://example.com';
 
@@ -79,10 +80,10 @@ describe('--only filter (E1.7 FR-4)', () => {
 describe('#60 report blocks (gate/agents/provenance)', () => {
   it('gate block ignores llms-txt by default, nothing on opt-in or severity override', async () => {
     const report = await audit({});
-    expect(report.gate).toEqual({ ignoredRuleIds: ['ai-bot-wall', 'llms-txt', 'markdown-negotiation'], includeDraftSpecs: false });
+    expect(report.gate).toEqual({ ignoredRuleIds: ['ai-bot-wall', 'llms-txt', 'ai-policy-consistency', 'markdown-negotiation'], includeDraftSpecs: false });
     const optedIn = await audit({}, { gate: { includeDraftSpecs: true } });
     expect(optedIn.gate).toEqual({ ignoredRuleIds: [], includeDraftSpecs: true });
-    const overridden = await audit({}, { severityOverrides: { 'ai-bot-wall': 'warning', 'llms-txt': 'warning', 'markdown-negotiation': 'warning' } });
+    const overridden = await audit({}, { severityOverrides: { 'ai-bot-wall': 'warning', 'llms-txt': 'warning', 'ai-policy-consistency': 'warning', 'markdown-negotiation': 'warning' } });
     expect(overridden.gate).toEqual({ ignoredRuleIds: [], includeDraftSpecs: false });
   });
 
@@ -138,15 +139,21 @@ describe('#60 report blocks (gate/agents/provenance)', () => {
     const report = await audit({});
     expect(report.provenance?.vendoredData).toEqual([
       { name: 'ai-user-agents', version: '1', asOf: AI_USER_AGENTS.asOf, source: expect.any(String) },
+      { name: 'bot-challenge-markers', version: CHALLENGE_MARKERS_VERSION, asOf: CHALLENGE_MARKERS_AS_OF, source: expect.any(String) },
       { name: 'schema-required-props', version: expect.any(String), asOf: expect.any(String), source: expect.any(String) },
     ]);
     // legacy warnings retained beside the block.
     const warnings = report.configSnapshot.discoveryWarnings as string[];
     expect(warnings.some((w) => w.startsWith('ai_user_agents_'))).toBe(true);
     expect(warnings.some((w) => w.startsWith('schema_required_props_version'))).toBe(true);
+    expect(warnings).toContain(`bot_challenge_markers:${CHALLENGE_MARKERS_VERSION}`);
     // --only runs carry only the provenance of rules that ran.
     const filtered = await audit({}, { only: ['title-missing'] });
     expect(filtered.provenance?.vendoredData).toEqual([]);
+    const botChallenge = await audit({}, { only: ['bot-challenge'] });
+    expect(botChallenge.provenance?.vendoredData).toEqual([
+      { name: 'bot-challenge-markers', version: CHALLENGE_MARKERS_VERSION, asOf: CHALLENGE_MARKERS_AS_OF, source: expect.any(String) },
+    ]);
   });
 });
 
@@ -282,6 +289,48 @@ describe('AI-crawler matrix (#55 R-cases)', () => {
     }
     expect(byToken.get('ChatGPT-User')?.ipListUrl).toBe('https://openai.com/chatgpt-user.json');
     expect(byToken.get('Perplexity-User')?.ipListUrl).toBe('https://www.perplexity.ai/perplexity-user.json');
+  });
+
+  it('review1: wafNoteFor covers future obeysRobots:no user-fetch entries too', () => {
+    const no = wafNoteFor({ purpose: 'user-fetch', obeysRobots: 'no', ipListUrl: 'https://example.com/ip.json' });
+    expect(no).toContain("robots.txt alone can't block these");
+    expect(no).toContain("use a WAF with the vendor's IP list");
+    expect(no).toContain('https://example.com/ip.json');
+    const noWithoutUrl = wafNoteFor({ purpose: 'user-fetch', obeysRobots: 'no' });
+    expect(noWithoutUrl).toContain('no vendor IP list URL documented');
+    expect(wafNoteFor({ purpose: 'user-fetch', obeysRobots: 'yes' })).toBeUndefined();
+    expect(wafNoteFor({ purpose: 'training', obeysRobots: 'no' })).toBeUndefined();
+  });
+
+  it('#55 to-do 4: user-triggered fetchers carry a neutral WAF/IP-list note with URL where known', async () => {
+    const report = await audit({
+      [`${ORIGIN}/robots.txt`]: { status: 200, contentType: 'text/plain', body: R1_BODY },
+    });
+    const details = matrixIssues(report)[0]?.evidence.details;
+    expect(isAiCrawlerMatrixDetails(details)).toBe(true);
+    if (!isAiCrawlerMatrixDetails(details)) return;
+    const byToken = new Map(details.matrix.map((r) => [r.token, r]));
+    // Only user-fetch tokens whose vendor says robots.txt may not apply (partial)
+    // carry "robots.txt alone can't block these"; obeysRobots:yes rows stay consistent.
+    const userFetchRows = details.matrix.filter((r) => r.purpose === 'user-fetch' && r.obeysRobots === 'partial');
+    expect(userFetchRows.length).toBeGreaterThan(0);
+    for (const row of userFetchRows) {
+      expect(row.wafNote, `${row.token} wafNote`).toBeDefined();
+      expect(row.wafNote, row.token).toContain("robots.txt alone can't block these");
+      expect(row.wafNote, row.token).toContain("use a WAF with the vendor's IP list");
+      if (row.ipListUrl !== undefined) expect(row.wafNote, row.token).toContain(row.ipListUrl);
+      else expect(row.wafNote, row.token).toContain('no vendor IP list URL documented');
+    }
+    for (const row of details.matrix.filter((r) => r.purpose === 'user-fetch' && r.obeysRobots === 'yes')) {
+      expect(row.wafNote, `${row.token} obeys robots.txt — no contradictory note`).toBeUndefined();
+    }
+    expect(byToken.get('ChatGPT-User')?.wafNote).toContain('https://openai.com/chatgpt-user.json');
+    expect(byToken.get('Perplexity-User')?.wafNote).toContain('https://www.perplexity.ai/perplexity-user.json');
+    expect(byToken.get('Google-Agent')?.wafNote).toContain('no vendor IP list URL documented');
+    // Neutral wording: no policy recommendation.
+    for (const row of userFetchRows) {
+      expect(row.wafNote ?? '', row.token).not.toMatch(/(should|recommend(ed)?)\s+(block|allow|disallow)/i);
+    }
   });
 
   it('R6: contradiction fires for star-blocked search + own-allowed training, not the reverse', async () => {
@@ -645,6 +694,38 @@ describe('ai-policy-consistency (#56 C-cases)', () => {
     const full = new FakeFetcher(routes({ [`${ORIGIN}/robots.txt`]: robotsRoute(C9_ROBOTS) }));
     await runSiteAudit(new URL(ORIGIN), {}, makeTestDeps(full));
     expect(full.countFor(tdmUrl)).toBe(1);
+  });
+
+  it('#56 to-do 5: malformed Content-Usage header and Bing meta/header values produce a finding', async () => {
+    const report = await audit({
+      [`${ORIGIN}/robots.txt`]: robotsRoute(C9_ROBOTS),
+      [`${ORIGIN}/`]: seedRoute(
+        `${HEAD}<meta name="Bingbot" content="ai-training:maybe">`,
+        { 'Content-Usage': 'train-ai=maybe', 'X-Robots-Tag': 'Bingbot: ai-grounding:maybe' },
+      ),
+    });
+    const issues = policyIssues(report);
+    const malformed = issues.filter((i) => /malformed/i.test(i.message));
+    expect(malformed.length, issues.map((i) => i.message).join(' | ')).toBeGreaterThan(0);
+    expect(malformed.every((i) => i.severity === 'info')).toBe(true);
+    const text = malformed.map((i) => i.message).join(' | ');
+    expect(text).toContain('Content-Usage');
+    expect(text).toContain('train-ai');
+    expect(text).toContain('ai-training');
+    expect(text).toContain('ai-grounding');
+    expect(text).toContain('maybe');
+    expect(rowBySource(report, 'Content-Usage (header)').train).toBe('unknown');
+  });
+
+  it('review1: a normal Bingbot noindex/nocache page produces no malformed finding', async () => {
+    const report = await audit({
+      [`${ORIGIN}/robots.txt`]: robotsRoute(C9_ROBOTS),
+      [`${ORIGIN}/`]: seedRoute(`${HEAD}<meta name="bingbot" content="noindex, nocache">`),
+    });
+    const issues = policyIssues(report);
+    expect(issues.some((i) => /malformed/i.test(i.message)), issues.map((i) => i.message).join(' | ')).toBe(false);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]!.message).toBe('no AI usage preferences found');
   });
 
   it('C11: no message or fixHint recommends a training/search policy', async () => {

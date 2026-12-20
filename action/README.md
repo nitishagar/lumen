@@ -49,7 +49,7 @@ Uploading the SARIF to code scanning:
 | `start-command` | — | command that starts the preview server (background) |
 | `wait-on` | — | URL to wait for (up to 60s) before auditing |
 | `baseline` | — | baseline file — the job gates only on NEW findings |
-| `fail-threshold` | `error` | lowest severity that fails the job (draft-spec rules like `llms-txt` never fail unless `gate.includeDraftSpecs` is set — they only inform) |
+| `fail-threshold` | `error` | lowest severity that fails the job (draft/convention rules such as `llms-txt`, `ai-policy-consistency`, `markdown-negotiation` and `ai-bot-wall` never fail unless `gate.includeDraftSpecs` or a `severityOverrides` entry opts in — they only inform) |
 | `max-pages` | `100` | crawl page budget |
 | `upload-sarif` | `true` | write the `lumen-sarif` artifact |
 | `source-map` | — | source glob for SARIF page-URL → file mapping — code scanning rejects `http` locations, so set this (e.g. `site/src/pages/**/*.astro`) when uploading to code scanning |

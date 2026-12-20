@@ -145,7 +145,7 @@ export const BUILT_IN_RULES: readonly BuiltinSpec[] = [
       { name: 'Bing page-level AI controls', url: 'https://blogs.bing.com/search/2026/10/your-content-your-choice-clearer-preferences-for-training-and-grounding/', version: '2026-10-30', maturity: 'vendor-convention', asOf: '2026-12-14' },
     ],
     maps: { cloudflare: ['Content Signals'] },
-    gateDefault: true,
+    gateDefault: false,
   },
   {
     id: 'markdown-negotiation',

@@ -11,7 +11,7 @@
 import { countIssuesAtOrAbove, createPrivateScopePolicy, EXIT, FAIL_THRESHOLDS, MAX_PAGES_CEILING } from '@lumen-seo/core';
 import type { FailThreshold, SiteAuditReport, SsrfPolicy } from '@lumen-seo/core';
 import type { BaselineDiff, BaselineFile } from '@lumen-seo/audit';
-import { buildBaseline, DEPRECATED_CATEGORY_ALIASES, diffAgainstBaseline } from '@lumen-seo/audit';
+import { buildBaseline, DEPRECATED_CATEGORY_ALIASES, diffAgainstBaseline, isAiCrawlerMatrixDetails, isAiPolicySourcesDetails } from '@lumen-seo/audit';
 import { readBaseline, writeBaselineAtomic } from '../baseline.js';
 import { createGscProvider } from '@lumen-seo/providers/node';
 import { GSC_PACING } from '@lumen-seo/providers/node';
@@ -337,6 +337,13 @@ export const humanSummary = (report: SiteAuditReport, threshold: FailThreshold, 
   ];
   const ignored = report.gate?.ignoredRuleIds ?? [];
   if (ignored.length > 0) lines.push(`  gate: ${ignored.length} draft-spec rule(s) ignored (never fail): ${ignored.join(', ')}`);
+  const siteIssues = report.siteIssues ?? [];
+  const allIssues = [...report.pages.flatMap((p) => p.issues), ...siteIssues];
+  // #56 to-do 6: one summary line for ai-policy-consistency, at most 240 chars.
+  const policySummary =
+    allIssues.find((i) => i.ruleId === 'ai-policy-consistency' && isAiPolicySourcesDetails(i.evidence.details)) ??
+    allIssues.find((i) => i.ruleId === 'ai-policy-consistency');
+  if (policySummary !== undefined) lines.push(`  ${clean(policySummary.message, 238)}`);
   // #60 I8: one agent-readiness line per audit (`–` marks groups with no rules run).
   if (report.agents !== undefined) {
     const cell = (group: 'access' | 'understanding' | 'action' | 'commerce', label: string): string => {
@@ -358,12 +365,26 @@ export const humanSummary = (report: SiteAuditReport, threshold: FailThreshold, 
     if (!o.verbose && g.affectedPages > 3) lines.push(`    +${g.affectedPages - 3} more (pass --verbose)`);
   }
   // #59 AC5: site-rule findings with no crawled page row (zero-page runs).
-  const siteIssues = report.siteIssues ?? [];
   if (siteIssues.length > 0) {
     lines.push('  site findings (no crawled page row):');
     for (const i of siteIssues) {
       lines.push(`  [${i.severity}] ${i.ruleId} — ${clean(i.message, 240)}`);
       if (i.fixHint !== undefined) lines.push(`    → fix: ${clean(i.fixHint, 160)}`);
+    }
+  }
+  // #55 to-do 4: the full crawler matrix rides in human output only under --verbose.
+  if (o.verbose) {
+    const matrix = allIssues.map((i) => i.evidence.details).find(isAiCrawlerMatrixDetails);
+    if (matrix !== undefined) {
+      lines.push('  AI-crawler matrix:');
+      lines.push('    token | vendor | purpose | allowed | matched group | line | obeys robots.txt');
+      for (const r of matrix.matrix) {
+        const obeys = `${r.obeysRobots}${r.note !== undefined ? ` (${r.note})` : ''}${r.ipListUrl !== undefined ? ` [IP list: ${r.ipListUrl}]` : ''}`;
+        lines.push(
+          `    ${clean(r.token, 60)} | ${clean(r.vendor, 40)} | ${r.purpose} | ${r.allowed ? 'allowed' : 'blocked'} | ${r.matchedGroup} | ${r.line ?? '—'} | ${clean(obeys, 160)}`,
+        );
+        if (r.wafNote !== undefined) lines.push(`      note: ${clean(r.wafNote, 220)}`);
+      }
     }
   }
   if (o.diff !== undefined) {

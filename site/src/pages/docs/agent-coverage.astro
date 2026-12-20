@@ -36,13 +36,15 @@ const rules = [
   { id: 'ai-crawler-access', group: 'access', specs: 'RFC 9309 [rfc], draft-kelley-aipref [ietf-draft]', gates: 'yes' },
   { id: 'llms-txt', group: 'understanding', specs: 'llms.txt [proposal]', gates: 'no — draft, opt in' },
   { id: 'content-in-raw-html', group: 'access', specs: 'lumen heuristic [non-standard]', gates: 'yes' },
-  { id: 'ai-policy-consistency', group: 'access', specs: 'Content Signals [vendor-convention], AIPREF vocab/attach [ietf-draft], TDMRep [w3c-cg-draft], Bing tags [vendor-convention]', gates: 'yes' },
+  { id: 'ai-policy-consistency', group: 'access', specs: 'Content Signals [vendor-convention], AIPREF vocab/attach [ietf-draft], TDMRep [w3c-cg-draft], Bing tags [vendor-convention]', gates: 'no — specs are drafts/conventions, opt in' },
   { id: 'markdown-negotiation', group: 'understanding', specs: 'Markdown for Agents [vendor-convention], llms.txt copies [proposal]', gates: 'no — draft, opt in' },
   { id: 'ai-bot-wall', group: 'access', specs: 'RFC 9309 [rfc], crawler-price [vendor-convention], x402 [vendor-convention]', gates: 'no — probe observations are opt-in findings, not CI failures (opt in with gate.includeDraftSpecs)' },
 ];
 const optIn = [
   { kind: 'cmd' as const, text: '{ "gate": { "includeDraftSpecs": true }   // lumen.config.json' },
 ];
+const lighthouseCovered = lighthouse.filter((e) => e.status === 'covered').length;
+const cloudflareCovered = cloudflare.filter((e) => e.status === 'covered').length;
 ---
 <DocsLayout
   title="Agent readiness"
@@ -52,6 +54,8 @@ const optIn = [
     { id: 'rules', label: 'Agent rules' },
     { id: 'gate', label: 'The draft-spec gate' },
     { id: 'coverage', label: 'External coverage' },
+    { id: 'maturity', label: 'Maturity labels' },
+    { id: 'no-single-score', label: 'Why no single score' },
     { id: 'probe-vs-scan', label: 'Probe vs scan' },
     { id: 'report', label: 'Report blocks' },
   ]}
@@ -81,11 +85,13 @@ const optIn = [
 
   <h2 id="gate">The draft-spec gate</h2>
   <p>
-    Rules built on drafts and proposals report their findings but never fail
-    your build: an unstable spec must not break CI. Today those are
-    <code>llms-txt</code> (the llms.txt proposal) and
-    <code>markdown-negotiation</code> (vendor Markdown conventions). To fail on draft-spec
-    findings too, opt in:
+    Rules built on drafts, proposals and vendor conventions report their
+    findings but never fail your build: an unstable spec must not break CI.
+    Today those are <code>llms-txt</code> (the llms.txt proposal),
+    <code>ai-policy-consistency</code> (IETF/W3C drafts and vendor
+    conventions) and <code>markdown-negotiation</code> (vendor Markdown
+    conventions); <code>ai-bot-wall</code> also never gates because its
+    probe observations are opt-in. To fail on non-gating findings too, opt in:
   </p>
   <Code lines={optIn} />
   <p>
@@ -98,9 +104,9 @@ const optIn = [
   <h2 id="coverage">External coverage</h2>
   <p>
     Where lumen stands against the two public agent-readiness rubrics
-    (1/7 Lighthouse, 1/15 Cloudflare). <code>not yet</code> means no lumen
-    rule covers the check — the report's <code>agents.coverage</code> block
-    carries the same table in JSON.
+    ({lighthouseCovered}/{lighthouse.length} Lighthouse, {cloudflareCovered}/{cloudflare.length} Cloudflare).
+    <code>not yet</code> means no lumen rule covers the check — the report's
+    <code>agents.coverage</code> block carries the same table in JSON.
   </p>
   <h3>Lighthouse agentic audits</h3>
   <table>
@@ -120,6 +126,41 @@ const optIn = [
       ))}
     </tbody>
   </table>
+
+  <h2 id="maturity">Maturity labels</h2>
+  <p>
+    Every spec a rule implements carries a maturity label, shown next to its
+    findings in reports and in <code>lumen config show</code>:
+  </p>
+  <table>
+    <thead><tr><th>Label</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>rfc</code></td><td>published IETF RFC (for example RFC 9309)</td></tr>
+      <tr><td><code>w3c-rec</code></td><td>final W3C Recommendation</td></tr>
+      <tr><td><code>w3c-cg-draft</code></td><td>W3C Community Group report or draft</td></tr>
+      <tr><td><code>ietf-draft</code></td><td>IETF Internet-Draft, not yet an RFC</td></tr>
+      <tr><td><code>vendor-convention</code></td><td>documented vendor behaviour or convention</td></tr>
+      <tr><td><code>proposal</code></td><td>community proposal without a standards track</td></tr>
+      <tr><td><code>non-standard</code></td><td>lumen heuristic, not a published spec</td></tr>
+    </tbody>
+  </table>
+  <p>
+    Rules whose specs are all drafts, proposals or vendor conventions carry
+    <code>gateDefault: false</code>, which is why the draft-spec gate above
+    keeps their findings informative unless you opt in.
+  </p>
+
+  <h2 id="no-single-score">Why there is no single score</h2>
+  <p>
+    Agent readiness is not one number. A site can be easy to find, hard to
+    cite, and unable to complete an action; folding those into a single score
+    mixes “can find me”, “can cite me” and “can act on my site”. Lighthouse's
+    Agentic Browsing deliberately reports passed/total with no 0–100 score,
+    and lumen follows the same approach: results stay separate per group
+    (Access, Understanding, Action, Commerce) as passed/total, while the SEO
+    score remains unchanged for SEO rules. There is no single agent score to
+    game or trade off between groups.
+  </p>
 
   <h2 id="probe-vs-scan">Probe vs scan</h2>
   <p>

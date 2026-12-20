@@ -13,6 +13,12 @@ export interface BingAiSignals {
   grounding?: 'allow' | 'disallow' | 'disallowextended';
 }
 
+/** A malformed AI-preference value on the seed page (#56 to-do 5) — reported, never dropped. */
+export interface AiSignalProblem {
+  source: 'Content-Usage header' | 'Bingbot X-Robots-Tag' | 'Bingbot meta';
+  message: string;
+}
+
 export interface AiPageSignals {
   /** Raw joined X-Robots-Tag header (absent when the header is absent). */
   xRobotsTag?: string;
@@ -23,6 +29,8 @@ export interface AiPageSignals {
   /** Parsed Content-Usage response header (H5; P12 combiner input). */
   contentUsage?: UsagePrefs;
   contentUsageRaw?: string;
+  /** Malformed response-header / Bing tag values (#56 to-do 5). */
+  signalProblems?: AiSignalProblem[];
   /** tdm-reservation header: 0/1, or 'invalid' when present-but-not-0/1 (H6). */
   tdmHeader?: 0 | 1 | 'invalid';
   tdmPolicyHeader?: string;
@@ -44,11 +52,20 @@ const TAG_DIRECTIVES: ReadonlySet<string> = new Set([
   'unavailable_after', 'max-image-preview', 'max-video-preview', 'max-snippet',
 ]);
 
-const parseBingPair = (target: BingAiSignals, directive: string, value: string): void => {
+const parseBingPair = (
+  target: BingAiSignals,
+  directive: string,
+  value: string,
+  source: AiSignalProblem['source'],
+  problems: AiSignalProblem[],
+): void => {
   const v = value.trim().toLowerCase();
-  if (directive === 'ai-training' && (v === 'allow' || v === 'disallow')) target.training = v;
-  else if (directive === 'ai-grounding' && (v === 'allow' || v === 'disallow' || v === 'disallowextended')) {
-    target.grounding = v;
+  if (directive === 'ai-training') {
+    if (v === 'allow' || v === 'disallow') target.training = v;
+    else problems.push({ source, message: `invalid ${directive} value "${value.trim().slice(0, 40)}" (expected allow or disallow)` });
+  } else if (directive === 'ai-grounding') {
+    if (v === 'allow' || v === 'disallow' || v === 'disallowextended') target.grounding = v;
+    else problems.push({ source, message: `invalid ${directive} value "${value.trim().slice(0, 40)}" (expected allow, disallow or disallowextended)` });
   }
 };
 
@@ -126,6 +143,7 @@ const unwrapGraph = (candidates: readonly unknown[]): readonly unknown[] => {
 
 export const extractAiSignals = (headers: Headers, dom: CheerioAPI): AiPageSignals => {
   const signals: AiPageSignals = { xRobotsTokens: [], robotsMetaTokens: [] };
+  const problems: AiSignalProblem[] = [];
 
   const tagRaw = headers.get('x-robots-tag');
   if (tagRaw !== null) {
@@ -136,7 +154,7 @@ export const extractAiSignals = (headers: Headers, dom: CheerioAPI): AiPageSigna
       const parsed = parseTagToken(trimmed);
       if (parsed.agent === 'bingbot') {
         signals.bingHeader ??= {};
-        parseBingPair(signals.bingHeader, parsed.directive, parsed.value);
+        parseBingPair(signals.bingHeader, parsed.directive, parsed.value, 'Bingbot X-Robots-Tag', problems);
       } else if (parsed.agent === null) {
         if (parsed.directive !== '' && !signals.xRobotsTokens.includes(parsed.directive)) {
           signals.xRobotsTokens.push(parsed.directive);
@@ -149,7 +167,20 @@ export const extractAiSignals = (headers: Headers, dom: CheerioAPI): AiPageSigna
   const usageRaw = headers.get('content-usage');
   if (usageRaw !== null) {
     signals.contentUsageRaw = usageRaw;
-    signals.contentUsage = parseContentUsageValue(usageRaw, 0).prefs;
+    const parsedUsage = parseContentUsageValue(usageRaw, 0);
+    signals.contentUsage = parsedUsage.prefs;
+    for (const note of parsedUsage.notes) {
+      // Unknown/forward-compatible categories are a vocab note, not malformed;
+      // errors and non-y/n values are the malformed signals (#56 to-do 5).
+      if (note.level === 'error' || /not y\/n/i.test(note.message)) {
+        problems.push({ source: 'Content-Usage header', message: note.message });
+      }
+    }
+    for (const [key, value] of Object.entries(parsedUsage.prefs)) {
+      if (value === 'unknown' && !parsedUsage.notes.some((n) => n.message.includes(key))) {
+        problems.push({ source: 'Content-Usage header', message: `Content-Usage value for ${key} is not y/n (treated as unknown)` });
+      }
+    }
   }
 
   const tdmHeader = parseReservation(headers.get('tdm-reservation'));
@@ -174,16 +205,28 @@ export const extractAiSignals = (headers: Headers, dom: CheerioAPI): AiPageSigna
 
   for (const content of metaContents(dom, 'bingbot')) {
     for (const token of content.split(',')) {
-      const pair = token.split(':').map((p) => p.trim().toLowerCase());
-      if (pair.length >= 2) {
-        signals.bingMeta ??= {};
-        parseBingPair(signals.bingMeta, pair[0]!, pair.slice(1).join(':'));
+      const trimmed = token.trim();
+      if (trimmed === '') continue;
+      const colon = trimmed.indexOf(':');
+      if (colon === -1) {
+        // Ordinary Bingbot directives without a colon (noindex, nocache, …)
+        // are valid; only a bare AI directive is missing its value.
+        const bare = trimmed.toLowerCase();
+        if (bare === 'ai-training' || bare === 'ai-grounding') {
+          problems.push({ source: 'Bingbot meta', message: `malformed entry "${trimmed.slice(0, 40)}" (expected directive:value)` });
+        }
+        continue;
       }
+      const directive = trimmed.slice(0, colon).trim().toLowerCase();
+      const value = trimmed.slice(colon + 1).trim();
+      signals.bingMeta ??= {};
+      parseBingPair(signals.bingMeta, directive, value, 'Bingbot meta', problems);
     }
   }
 
   const free = jsonLdFree(dom);
   if (free !== undefined) signals.isAccessibleForFree = free;
 
+  if (problems.length > 0) signals.signalProblems = problems;
   return signals;
 };

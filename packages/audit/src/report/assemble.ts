@@ -8,6 +8,7 @@ import type { AgentGroup, AgentGroupCounts, Issue, PageReport, Severity, SiteAud
 import { isBlockedHost } from '@lumen-seo/core';
 import { AGENT_COVERAGE } from '../data/agent-coverage.js';
 import { AI_USER_AGENTS } from '../data/ai-user-agents.js';
+import { CHALLENGE_MARKERS_AS_OF, CHALLENGE_MARKERS_VERSION } from '../crawl/challenge.js';
 import { SCHEMA_REQUIRED_PROPS_VERSION } from '../rules/integrity.js';
 import { groupIssues } from '../ranking.js';
 import { computeIgnoredRuleIds, helpUrlFor } from '../rules/rule-set.js';
@@ -109,6 +110,9 @@ export const assembleReport = (
   const vendoredData: VendoredDataProvenance[] = [
     ...(activeIds.has('ai-crawler-access')
       ? [{ name: 'ai-user-agents', version: String(AI_USER_AGENTS.schemaVersion), asOf: AI_USER_AGENTS.asOf, source: 'vendored (per-token vendor URLs in ai-crawler-access details)' }]
+      : []),
+    ...(activeIds.has('bot-challenge')
+      ? [{ name: 'bot-challenge-markers', version: CHALLENGE_MARKERS_VERSION, asOf: CHALLENGE_MARKERS_AS_OF, source: 'packages/audit/src/crawl/challenge.ts (vendored vendor challenge markers)' }]
       : []),
     ...(activeIds.has('structured-data-required-props')
       ? [{ name: 'schema-required-props', version: SCHEMA_REQUIRED_PROPS_VERSION, asOf: '2026-09-28', source: 'https://schema.org/ (lumen-curated table)' }]

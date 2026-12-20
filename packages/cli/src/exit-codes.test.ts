@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FailThreshold, Issue, SiteAuditReport } from '@lumen-seo/core';
 import { countIssuesBySeverity, LumenError } from '@lumen-seo/core';
+import { builtInRuleMetadata, computeIgnoredRuleIds } from '@lumen-seo/audit';
 import type { AuditInput, AuditRunner } from '@lumen-seo/mcp/ports';
 import { execute as audit } from './cmd/audit.js';
 import type { CommandDeps } from './composition/node.js';
@@ -235,6 +236,39 @@ describe('draft-spec gate (#60)', () => {
       'error',
     );
     expect(line).toContain('Agents  Access 2/2  Understanding 1/1  Action –  Commerce –');
+  });
+
+  it('real ai-policy-consistency warning is ignored by default and gates when opted in (#60 AC4)', async () => {
+    const meta = builtInRuleMetadata();
+    const defaultIgnored = computeIgnoredRuleIds(meta, false);
+    expect(defaultIgnored).toContain('ai-policy-consistency');
+    const policyWarning = mkIssue('warning', 'ai-policy-consistency');
+
+    const byDefault = ctx(['https://example.com'], { 'fail-threshold': 'warning' });
+    const defaultCode = await audit(
+      byDefault,
+      depsWith(
+        runnerWith({
+          issues: [policyWarning],
+          gate: { ignoredRuleIds: [...defaultIgnored], includeDraftSpecs: false },
+        }),
+      ),
+    );
+    expect(defaultCode).toBe(0);
+    expect(byDefault.io.stdout.join('')).toContain('gate: 4 draft-spec rule(s) ignored (never fail): ai-bot-wall, llms-txt, ai-policy-consistency, markdown-negotiation');
+
+    const optIn = ctx(['https://example.com'], { 'fail-threshold': 'warning' });
+    const optInCode = await audit(
+      optIn,
+      depsWith(
+        runnerWith({
+          issues: [policyWarning],
+          gate: { ignoredRuleIds: [...computeIgnoredRuleIds(meta, true)], includeDraftSpecs: true },
+        }),
+      ),
+    );
+    expect(optInCode).toBe(1);
+    expect(optIn.io.stdout.join('')).not.toContain('ignored (never fail)');
   });
 
   it('opted-in reports (empty ignored list) gate draft findings normally', async () => {

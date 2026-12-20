@@ -204,11 +204,11 @@ describe('rule-set configuration (I2)', () => {
   it('#60: computeIgnoredRuleIds lists gateDefault:false actives, [] on opt-in', () => {
     const rs = createRuleSet(resolveAuditConfig({}));
     const rules = [...rs.pageRules, ...rs.crawlRules, ...rs.siteRules];
-    expect(computeIgnoredRuleIds(rules, false)).toEqual(['ai-bot-wall', 'llms-txt', 'markdown-negotiation']);
+    expect(computeIgnoredRuleIds(rules, false)).toEqual(['ai-bot-wall', 'llms-txt', 'ai-policy-consistency', 'markdown-negotiation']);
     expect(computeIgnoredRuleIds(rules, true)).toEqual([]);
     // --only runs still ignore the draft rule when it is active...
     const agents = createRuleSet(resolveAuditConfig({ only: ['agents'] }));
-    expect(computeIgnoredRuleIds([...agents.pageRules, ...agents.crawlRules, ...agents.siteRules], false)).toEqual(['ai-bot-wall', 'llms-txt', 'markdown-negotiation']);
+    expect(computeIgnoredRuleIds([...agents.pageRules, ...agents.crawlRules, ...agents.siteRules], false)).toEqual(['ai-bot-wall', 'llms-txt', 'ai-policy-consistency', 'markdown-negotiation']);
     // ...but not when it is filtered out.
     const one = createRuleSet(resolveAuditConfig({ only: ['title-missing'] }));
     expect(computeIgnoredRuleIds([...one.pageRules, ...one.crawlRules, ...one.siteRules], false)).toEqual([]);
@@ -220,11 +220,12 @@ describe('rule-set configuration (I2)', () => {
       'draft-plugin',
       'ai-bot-wall',
       'llms-txt',
+      'ai-policy-consistency',
       'markdown-negotiation',
     ]);
     // a severity override opts a draft rule back into gating.
-    expect(computeIgnoredRuleIds(rules, false, ['llms-txt', 'markdown-negotiation'])).toEqual(['ai-bot-wall']);
-    expect(computeIgnoredRuleIds(rules, false, ['title-missing'])).toEqual(['ai-bot-wall', 'llms-txt', 'markdown-negotiation']);
+    expect(computeIgnoredRuleIds(rules, false, ['llms-txt', 'markdown-negotiation'])).toEqual(['ai-bot-wall', 'ai-policy-consistency']);
+    expect(computeIgnoredRuleIds(rules, false, ['title-missing'])).toEqual(['ai-bot-wall', 'llms-txt', 'ai-policy-consistency', 'markdown-negotiation']);
   });
 
   it('#60: --only agents runs exactly the agent rules', () => {
@@ -252,6 +253,25 @@ describe('rule-set configuration (I2)', () => {
       expect(message).toContain('agents');
       expect(message).toContain('ai-search');
     }
+  });
+
+  it('#60 AC4: no agent rule whose specs are ALL draft/convention/proposal gates by default', () => {
+    // Derived invariant: check every agent rule, not a hardcoded id list.
+    const nonGatingMaturities = new Set(['w3c-cg-draft', 'ietf-draft', 'vendor-convention', 'proposal']);
+    const agents = builtInRuleMetadata().filter((m) => m.categories.includes('agents'));
+    expect(agents.length).toBeGreaterThan(0);
+    for (const m of agents) {
+      const specs = m.specs ?? [];
+      expect(specs.length, `${m.id} has specs`).toBeGreaterThan(0);
+      const allNonGating = specs.every((s) => nonGatingMaturities.has(s.maturity));
+      if (allNonGating) {
+        expect(m.gateDefault, `${m.id} specs are all draft/convention/proposal → gateDefault must be false`).toBe(false);
+      }
+    }
+    // The specific rule from #60 AC4: ai-policy-consistency rests only on drafts/conventions.
+    const policy = agents.find((m) => m.id === 'ai-policy-consistency');
+    expect(policy?.specs?.every((s) => nonGatingMaturities.has(s.maturity))).toBe(true);
+    expect(policy?.gateDefault).toBe(false);
   });
 
   it('#60: every agent rule declares ≥1 spec with maturity + URL', () => {

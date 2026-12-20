@@ -96,7 +96,7 @@ export const RULES_CATALOG: readonly RuleCatalogEntry[] = Object.freeze([
       { name: 'TDMRep', url: 'https://w3c.github.io/cg-reports/tdmrep/CG-FINAL-tdmrep-20240510/', version: 'CG-FINAL-20240510', maturity: 'w3c-cg-draft', asOf: '2026-12-14' },
       { name: 'Bing page-level AI controls', url: 'https://blogs.bing.com/search/2026/10/your-content-your-choice-clearer-preferences-for-training-and-grounding/', version: '2026-10-30', maturity: 'vendor-convention', asOf: '2026-12-14' },
     ],
-    gateDefault: true,
+    gateDefault: false,
   }),
   entry('markdown-negotiation', 'info', 'serve Markdown via Accept negotiation with Vary: Accept, an advertised alternate, or .md siblings', {
     agentGroup: 'understanding',

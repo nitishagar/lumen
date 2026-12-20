@@ -53,6 +53,7 @@ export const renderHtml = (report: SiteAuditReport): string => {
     .join('');
   // #59 AC5: site-rule findings with no crawled page row (zero-page runs).
   const siteIssues = report.siteIssues ?? [];
+  const allIssues = [...report.pages.flatMap((p) => p.issues), ...siteIssues];
   const siteSection =
     siteIssues.length === 0
       ? ''
@@ -77,12 +78,32 @@ export const renderHtml = (report: SiteAuditReport): string => {
         return `<tr><td>${group}</td><td>${g.total === 0 ? '–' : `${g.passed}/${g.total}`}</td><td>${escapeHtml(specs === '' ? '–' : specs)}</td></tr>`;
       })
       .join('');
-    return `<h2>Agents</h2>\n<table><thead><tr><th>Group</th><th>Passed</th><th>Specs</th></tr></thead><tbody>${rows}</tbody></table>`;
+    // #60 to-do 4: section per group with its findings and the spec maturity label beside each.
+    const metaById = new Map(meta.filter((m) => m.agentGroup !== undefined).map((m) => [m.id, m] as const));
+    const maturityLabel = (ruleId: string): string => {
+      const labels = [...new Set((metaById.get(ruleId)?.specs ?? []).map((s) => s.maturity))];
+      return labels.length === 0 ? '[—]' : `[${labels.join(', ')}]`;
+    };
+    const groupSections = (['access', 'understanding', 'action', 'commerce'] as const)
+      .map((group) => {
+        const g = (report.agents as NonNullable<SiteAuditReport['agents']>).groups[group];
+        const label = group.charAt(0).toUpperCase() + group.slice(1);
+        const findings = allIssues.filter((i) => metaById.get(i.ruleId)?.agentGroup === group);
+        const findingCount = findings.length;
+        const body = findings.length === 0
+          ? `<p>${g.total === 0 ? 'No agent rules ran in this group.' : 'No findings.'}</p>`
+          : `<ul>${findings.map((i) => {
+              const url = i.url !== undefined ? ` <span class="urls"><a href="${safeHref(i.url)}">${escapeHtml(i.url)}</a></span>` : '';
+              return `<li><span class="sev-${i.severity}">${escapeHtml(i.severity)}</span> <code>${escapeHtml(i.ruleId)}</code> ${escapeHtml(maturityLabel(i.ruleId))} — ${escapeHtml(i.message)}${url}</li>`;
+            }).join('')}</ul>`;
+        return `<h3>${label}</h3><p>${g.total === 0 ? '–' : `${g.passed}/${g.total}`} passed · ${findingCount} finding${findingCount === 1 ? '' : 's'}</p>${body}`;
+      })
+      .join('\n');
+    return `<h2>Agents</h2>\n<table><thead><tr><th>Group</th><th>Passed</th><th>Specs</th></tr></thead><tbody>${rows}</tbody></table>\n${groupSections}`;
   })();
   // #55 R4/R5: the full ai-crawler matrix plus vendor sources (older reports
   // without details render as before).
-  const matrixDetails = report.pages
-    .flatMap((p) => p.issues)
+  const matrixDetails = allIssues
     .map((i) => i.evidence.details)
     .find(isAiCrawlerMatrixDetails);
   const matrixObeys = (r: AiCrawlerMatrixRow): string => {
@@ -90,6 +111,16 @@ export const renderHtml = (report: SiteAuditReport): string => {
     const ip = r.ipListUrl !== undefined ? ` (<a href="${safeHref(r.ipListUrl)}">IP list</a>)` : '';
     return `${escapeHtml(r.obeysRobots)}${note}${ip}`;
   };
+  const wafRows = matrixDetails?.matrix.filter((r) => r.wafNote !== undefined) ?? [];
+  const matrixWaf = wafRows.length === 0
+    ? ''
+    : `<h3>User-triggered fetchers</h3><ul>${wafRows.map((r) => {
+        const note = escapeHtml(r.wafNote ?? '');
+        const linked = r.ipListUrl !== undefined
+          ? note.replace(escapeHtml(r.ipListUrl), `<a href="${safeHref(r.ipListUrl)}">${escapeHtml(r.ipListUrl)}</a>`)
+          : note;
+        return `<li><code>${escapeHtml(r.token)}</code>: ${linked}</li>`;
+      }).join('')}</ul>`;
   const matrixSection =
     matrixDetails === undefined
       ? ''
@@ -99,7 +130,7 @@ export const renderHtml = (report: SiteAuditReport): string => {
           (r) =>
             `<tr><td>${escapeHtml(r.token)}</td><td>${escapeHtml(r.vendor)}</td><td>${escapeHtml(r.purpose)}</td><td>${r.allowed ? 'allowed' : 'blocked'}</td><td>${escapeHtml(r.matchedGroup)}</td><td>${matrixObeys(r)}</td></tr>`,
         )
-        .join('')}</tbody></table>`;
+        .join('')}</tbody></table>${matrixWaf}`;
   const matrixSources =
     matrixDetails === undefined
       ? ''
@@ -107,8 +138,7 @@ export const renderHtml = (report: SiteAuditReport): string => {
         .map((s) => `<a href="${safeHref(s.sourceUrl)}">${escapeHtml(s.vendor)}</a>`)
         .join(', ')}.`;
   // #56: the AI usage-sources table (older reports without details render as before).
-  const policyDetails = report.pages
-    .flatMap((p) => p.issues)
+  const policyDetails = allIssues
     .map((i) => i.evidence.details)
     .find(isAiPolicySourcesDetails);
   const policySection =

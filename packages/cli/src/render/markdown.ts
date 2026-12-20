@@ -50,6 +50,7 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
   }
   // #59 AC5: site-rule findings with no crawled page row (zero-page runs).
   const siteIssues = report.siteIssues ?? [];
+  const allIssues = [...report.pages.flatMap((p) => p.issues), ...siteIssues];
   if (siteIssues.length > 0) {
     const cell = (s: string): string => s.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
     lines.push('', '### Site-level findings', '', '| severity | rule | finding | fix |', '|---|---|---|---|');
@@ -71,11 +72,35 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
       const cell = (s: string): string => s.replace(/\|/g, '\\|');
       lines.push(`| ${group} | ${g.total === 0 ? '–' : `${g.passed}/${g.total}`} | ${cell(specs === '' ? '–' : specs)} |`);
     }
+    // #60 to-do 4: section per group with its findings and the spec maturity label beside each.
+    const metaById = new Map(meta.filter((m) => m.agentGroup !== undefined).map((m) => [m.id, m] as const));
+    const maturityLabel = (ruleId: string): string => {
+      const labels = [...new Set((metaById.get(ruleId)?.specs ?? []).map((s) => s.maturity))];
+      return labels.length === 0 ? '[—]' : `[${labels.join(', ')}]`;
+    };
+    for (const group of ['access', 'understanding', 'action', 'commerce'] as const) {
+      const g = report.agents.groups[group];
+      const label = group.charAt(0).toUpperCase() + group.slice(1);
+      const findings = allIssues.filter((i) => metaById.get(i.ruleId)?.agentGroup === group);
+      const findingCount = findings.length;
+      lines.push(
+        '',
+        `#### ${label} — ${g.total === 0 ? '–' : `${g.passed}/${g.total}`} passed, ${findingCount} finding${findingCount === 1 ? '' : 's'}`,
+        '',
+      );
+      if (findings.length === 0) {
+        lines.push(g.total === 0 ? 'No agent rules ran in this group.' : 'No findings.');
+      } else {
+        for (const i of findings) {
+          const message = i.message.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+          lines.push(`- **${i.severity}** \`${i.ruleId}\` ${maturityLabel(i.ruleId)} — ${message}${i.url !== undefined ? ` (${i.url})` : ''}`);
+        }
+      }
+    }
   }
   // #55 R4: the full ai-crawler matrix (one row per data-file token) when the
   // rule ran and left structured evidence; older reports without details render as before.
-  const matrixDetails = report.pages
-    .flatMap((p) => p.issues)
+  const matrixDetails = allIssues
     .map((i) => i.evidence.details)
     .find(isAiCrawlerMatrixDetails);
   if (matrixDetails !== undefined) {
@@ -90,10 +115,14 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
         `| ${cell(r.token)} | ${cell(r.vendor)} | ${cell(r.purpose)} | ${r.allowed ? 'allowed' : 'blocked'} | ${cell(r.matchedGroup)} | ${cell(obeys)} |`,
       );
     }
+    const wafRows = matrixDetails.matrix.filter((r) => r.wafNote !== undefined);
+    if (wafRows.length > 0) {
+      lines.push('', 'User-triggered fetchers:');
+      for (const r of wafRows) lines.push(`- ${cell(r.token)}: ${cell(r.wafNote ?? '')}`);
+    }
   }
   // #56: the AI usage-sources table (older reports without details render as before).
-  const policyDetails = report.pages
-    .flatMap((p) => p.issues)
+  const policyDetails = allIssues
     .map((i) => i.evidence.details)
     .find(isAiPolicySourcesDetails);
   if (policyDetails !== undefined) {

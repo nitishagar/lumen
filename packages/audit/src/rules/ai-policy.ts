@@ -209,11 +209,29 @@ const usageHeaderRow = (signals: AiPageSignals | undefined): BuiltRow => {
     return { row: { ...base, train: NOT_CHECKED, search: NOT_CHECKED, raw: 'seed page not checked' }, found: false };
   }
   const prefs = signals.contentUsage;
+  const problems = (signals.signalProblems ?? []).filter((p) => p.source === 'Content-Usage header').map((p) => p.message);
   if (prefs === undefined || Object.keys(prefs).length === 0) {
+    if (signals.contentUsageRaw !== undefined && problems.length > 0) {
+      return {
+        row: {
+          ...base,
+          train: 'malformed (treated as no preference)',
+          search: 'malformed (treated as no preference)',
+          raw: `${signals.contentUsageRaw}; notes: ${problems.join('; ')}`,
+        },
+        found: false,
+      };
+    }
     return { row: { ...base, train: NOT_PRESENT, search: NOT_PRESENT, raw: 'no Content-Usage header on the seed page' }, found: false };
   }
+  const raw = signals.contentUsageRaw ?? '';
   return {
-    row: { ...base, train: prefs['train-ai'] ?? NO_PREF, search: prefs.search ?? NO_PREF, raw: signals.contentUsageRaw ?? '' },
+    row: {
+      ...base,
+      train: prefs['train-ai'] ?? NO_PREF,
+      search: prefs.search ?? NO_PREF,
+      raw: problems.length === 0 ? raw : `${raw}; notes: ${problems.join('; ')}`,
+    },
     found: true,
   };
 };
@@ -225,9 +243,23 @@ const bingRow = (signals: AiPageSignals | undefined): BuiltRow => {
   }
   const header = signals.bingHeader;
   const meta = signals.bingMeta;
+  const problems = (signals.signalProblems ?? []).filter((p) => p.source.startsWith('Bingbot')).map((p) => `${p.source}: ${p.message}`);
   const trainParts = [header?.training, meta?.training].filter((v): v is 'allow' | 'disallow' => v !== undefined);
   const groundingParts = [header?.grounding, meta?.grounding].filter((v): v is 'allow' | 'disallow' | 'disallowextended' => v !== undefined);
   if (trainParts.length === 0 && groundingParts.length === 0) {
+    if (problems.length > 0) {
+      const trainBad = problems.some((p) => p.includes('ai-training'));
+      const groundingBad = problems.some((p) => p.includes('ai-grounding'));
+      return {
+        row: {
+          ...base,
+          train: trainBad ? 'malformed (ignored)' : NOT_PRESENT,
+          grounding: groundingBad ? 'malformed (ignored)' : NOT_PRESENT,
+          raw: problems.join('; '),
+        },
+        found: false,
+      };
+    }
     return { row: { ...base, train: NOT_PRESENT, grounding: NOT_PRESENT, raw: 'no Bing ai-training/ai-grounding tag on the seed page' }, found: false };
   }
   const cell = (parts: readonly string[], headerValue: string | undefined, metaValue: string | undefined): string => {
@@ -241,7 +273,12 @@ const bingRow = (signals: AiPageSignals | undefined): BuiltRow => {
   if (header?.grounding !== undefined) rawParts.push(`header ai-grounding:${header.grounding}`);
   if (meta?.grounding !== undefined) rawParts.push(`meta ai-grounding:${meta.grounding}`);
   return {
-    row: { ...base, train: cell(trainParts, header?.training, meta?.training), grounding: cell(groundingParts, header?.grounding, meta?.grounding), raw: rawParts.join('; ') },
+    row: {
+      ...base,
+      train: cell(trainParts, header?.training, meta?.training),
+      grounding: cell(groundingParts, header?.grounding, meta?.grounding),
+      raw: problems.length === 0 ? rawParts.join('; ') : `${rawParts.join('; ')}; ${problems.join('; ')}`,
+    },
     found: true,
   };
 };
@@ -371,7 +408,7 @@ export const aiPolicyConsistency = (severity: Severity): SiteRule => ({
   id: 'ai-policy-consistency',
   severity,
   categories: ['agents'],
-  gateDefault: true, // #60: matches the registry entry (pinned by the consistency test)
+  gateDefault: false, // #60 AC4: all specs are drafts/conventions — findings never gate without gate.includeDraftSpecs
   checkSite(ctx): Issue[] {
     const url = ctx.seed.url;
     // Contradictions sit one level above the rule default (default info → warning).
@@ -536,6 +573,16 @@ export const aiPolicyConsistency = (severity: Severity): SiteRule => ({
       note(
         'tdm-reservation on the seed page is not 0/1 (treated as unset)',
         'use tdm-reservation 0 or 1 on the seed page',
+        'seed page',
+      );
+    }
+    // #56 to-do 5: malformed Content-Usage header / Bing tag values must
+    // produce a finding (the values are recorded in the rows as unknown/ignored).
+    const signalProblems = signals?.signalProblems ?? [];
+    if (signalProblems.length > 0) {
+      note(
+        `Malformed AI-preference values on the seed page: ${signalProblems.map((p) => `${p.source}: ${p.message}`).join('; ')}`,
+        'use y/n values for Content-Usage, and allow/disallow (or disallowextended for ai-grounding) for Bing tags',
         'seed page',
       );
     }
