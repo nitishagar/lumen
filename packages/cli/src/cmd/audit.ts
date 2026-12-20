@@ -329,7 +329,7 @@ interface HumanOptions {
 export const humanSummary = (report: SiteAuditReport, threshold: FailThreshold, o: HumanOptions = {}): string => {
   const c = report.summary.countsBySeverity;
   const lines = [
-    `audit: ${clean(report.pages[0]?.url ?? '')}`,
+    `audit: ${clean(report.pages[0]?.url ?? String(report.configSnapshot.seed ?? ''))}`,
     `  pages: ${report.summary.pagesAudited ?? report.pages.length} audited${report.summary.pagesSkipped ? `, ${report.summary.pagesSkipped} skipped` : ''}`,
     `  score: ${report.summary.score ?? 'n/a'}`,
     `  issues: ${c.error} error / ${c.warning} warning / ${c.info} info`,
@@ -356,6 +356,15 @@ export const humanSummary = (report: SiteAuditReport, threshold: FailThreshold, 
     const urls = o.verbose ? [...new Set(report.pages.flatMap((p) => p.issues.filter((i) => i.ruleId === g.ruleId).map((i) => i.url ?? p.url)))] : g.sampleUrls;
     for (const u of urls.slice(0, o.verbose ? urls.length : 3)) lines.push(`    ${clean(u, 120)}`);
     if (!o.verbose && g.affectedPages > 3) lines.push(`    +${g.affectedPages - 3} more (pass --verbose)`);
+  }
+  // #59 AC5: site-rule findings with no crawled page row (zero-page runs).
+  const siteIssues = report.siteIssues ?? [];
+  if (siteIssues.length > 0) {
+    lines.push('  site findings (no crawled page row):');
+    for (const i of siteIssues) {
+      lines.push(`  [${i.severity}] ${i.ruleId} — ${clean(i.message, 240)}`);
+      if (i.fixHint !== undefined) lines.push(`    → fix: ${clean(i.fixHint, 160)}`);
+    }
   }
   if (o.diff !== undefined) {
     lines.push(`  baseline: ${clean(o.baselinePath ?? '', 120)}`);

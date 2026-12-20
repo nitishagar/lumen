@@ -248,6 +248,63 @@ export const llmsTxt = (severity: Severity): SiteRule => ({
       url,
       fixHint,
     });
+    // #57 to-do 1: show the recorded redirect target where the rule reports
+    // on a redirected file (pinned info; never escalated by a severity override).
+    const redirectNoteFor = (evidence: LlmsTxtEvidence, path: string): Issue | undefined =>
+      evidence.redirectLocation === undefined
+        ? undefined
+        : issue(
+            `${path} was redirected to ${evidence.redirectLocation}.`,
+            'no action needed if intended — redirects are followed like Lighthouse; link directly to the final URL if the redirect is permanent',
+            'info',
+          );
+    const withRedirect = (list: Issue[]): Issue[] => {
+      const note = redirectNoteFor(ev, '/llms.txt');
+      return note === undefined ? list : [...list, note];
+    };
+    // I6/I7: grouped link judgment shared by the root file and subpath files.
+    const linkFindingsFor = (evidence: LlmsTxtEvidence, path: string): Issue[] => {
+      const found: Issue[] = [];
+      if (evidence.linkChecks !== undefined) {
+        const broken = evidence.linkChecks.filter((c) => c.status === null || c.status < 200 || c.status >= 300);
+        if (broken.length > 0) {
+          const entries = broken.map((c) => `line ${c.line}: ${c.url} (${c.status ?? c.error ?? 'no response'})`);
+          found.push(issue(
+            `${path} has ${broken.length} broken link${broken.length === 1 ? '' : 's'}: ${listed(entries)}.`,
+            `fix or remove the broken links in ${path}, then re-run the audit`,
+          ));
+        }
+        const mdHtml = evidence.linkChecks.filter((c) => c.htmlLike === true);
+        if (mdHtml.length > 0) {
+          const entries = mdHtml.map((c) => `line ${c.line}: ${c.url}`);
+          found.push(issue(
+            `${path} has ${mdHtml.length} Markdown (.md) target${mdHtml.length === 1 ? '' : 's'} serving HTML: ${listed(entries)}.`,
+            'serve real markdown at the .md URLs (they return an HTML page — likely a catch-all)',
+          ));
+        }
+      }
+      if (evidence.linksUnchecked !== undefined && evidence.linksUnchecked.length > 0) {
+        const unchecked = evidence.linksUnchecked;
+        const byReason = (reason: 'cap' | 'cross-origin' | 'aborted'): number =>
+          unchecked.filter((u) => u.reason === reason).length;
+        const capCount = byReason('cap');
+        const crossCount = byReason('cross-origin');
+        const abortedCount = byReason('aborted');
+        const parts: string[] = [];
+        if (capCount > 0) {
+          parts.push(
+            `${capCount} beyond the ${ctx.config.crawl.llmsTxtLinkCap ?? 50}-unique-link shared cap (each checked link can take up to 2 caller-level requests)`,
+          );
+        }
+        if (crossCount > 0) parts.push(`${crossCount} cross-origin (enable crawl.checkExternal to check them)`);
+        if (abortedCount > 0) parts.push(`${abortedCount} skipped after the run aborted`);
+        found.push(issue(
+          `${path}: ${unchecked.length} link${unchecked.length === 1 ? '' : 's'} unchecked (${parts.join('; ')}).`,
+          'raise crawl.llmsTxtLinkCap (one shared budget across /llms.txt and subpath files; each checked link can take up to 2 caller-level requests) or enable crawl.checkExternal to check the remaining links',
+        ));
+      }
+      return found;
+    };
     // Issue #57 §3: the Lighthouse sub-result is shown in the evidence.
     const snippetFor = (evidence: LlmsTxtEvidence): string | undefined => {
       const artifact = llmsArtifact(evidence);
@@ -293,14 +350,14 @@ export const llmsTxt = (severity: Severity): SiteRule => ({
 
     // D2: disallowed seed whose robots.txt mentions llms.txt — intent unclear.
     if (ctx.seedRobotsAllowed === false && ctx.robots.body !== null && ctx.robots.body.toLowerCase().includes('llms.txt')) {
-      return [issue('/llms.txt is blocked by robots.txt — but robots.txt itself mentions it, so the intent is unclear.', 'decide whether /llms.txt should exist: allow it in robots.txt or remove the mention')];
+      return withRedirect([issue('/llms.txt is blocked by robots.txt — but robots.txt itself mentions it, so the intent is unclear.', 'decide whether /llms.txt should exist: allow it in robots.txt or remove the mention')]);
     }
     // I4: no verdict — never a silent pass, never a failure.
     if (ev.outcome === 'skipped') {
-      return [issue('/llms.txt not checked (evidence collection skipped).', 'no action needed — the fetch was skipped this run')];
+      return withRedirect([issue('/llms.txt not checked (evidence collection skipped).', 'no action needed — the fetch was skipped this run')]);
     }
     if (ev.error === 'AbortedError') {
-      return [issue('/llms.txt not checked (audit aborted).', 're-run the audit to judge /llms.txt')];
+      return withRedirect([issue('/llms.txt not checked (audit aborted).', 're-run the audit to judge /llms.txt')]);
     }
     const issues: Issue[] = [];
     if (ev.outcome === 'absent') {
@@ -356,46 +413,15 @@ export const llmsTxt = (severity: Severity): SiteRule => ({
         const policy = policyIssueFor(parsed, '/llms.txt');
         if (policy !== undefined) issues.push(policy);
       }
-      // I6: grouped link findings — only when the link phase ran.
-      if (ev.linkChecks !== undefined) {
-        const broken = ev.linkChecks.filter((c) => c.status === null || c.status < 200 || c.status >= 300);
-        if (broken.length > 0) {
-          const entries = broken.map((c) => `line ${c.line}: ${c.url} (${c.status ?? c.error ?? 'no response'})`);
-          issues.push(issue(
-            `/llms.txt has ${broken.length} broken link${broken.length === 1 ? '' : 's'}: ${listed(entries)}.`,
-            'fix or remove the broken links in /llms.txt, then re-run the audit',
-          ));
-        }
-        const mdHtml = ev.linkChecks.filter((c) => c.htmlLike === true);
-        if (mdHtml.length > 0) {
-          const entries = mdHtml.map((c) => `line ${c.line}: ${c.url}`);
-          issues.push(issue(
-            `/llms.txt has ${mdHtml.length} Markdown (.md) target${mdHtml.length === 1 ? '' : 's'} serving HTML: ${listed(entries)}.`,
-            'serve real markdown at the .md URLs (they return an HTML page — likely a catch-all)',
-          ));
-        }
-      }
-      if (ev.linksUnchecked !== undefined && ev.linksUnchecked.length > 0) {
-        const unchecked = ev.linksUnchecked;
-        const byReason = (reason: 'cap' | 'cross-origin' | 'aborted'): number =>
-          unchecked.filter((u) => u.reason === reason).length;
-        const capCount = byReason('cap');
-        const crossCount = byReason('cross-origin');
-        const abortedCount = byReason('aborted');
-        const parts: string[] = [];
-        if (capCount > 0) parts.push(`${capCount} beyond the ${ctx.config.crawl.llmsTxtLinkCap ?? 50}-link cap`);
-        if (crossCount > 0) parts.push(`${crossCount} cross-origin (enable crawl.checkExternal to check them)`);
-        if (abortedCount > 0) parts.push(`${abortedCount} skipped after the run aborted`);
-        issues.push(issue(
-          `/llms.txt: ${unchecked.length} link${unchecked.length === 1 ? '' : 's'} unchecked (${parts.join('; ')}).`,
-          'raise crawl.llmsTxtLinkCap or enable crawl.checkExternal to check the remaining links',
-        ));
-      }
+      // I6/I7: grouped link findings (root + shared subpath link phase).
+      issues.push(...linkFindingsFor(ev, '/llms.txt'));
     }
+    const rootRedirect = redirectNoteFor(ev, '/llms.txt');
+    if (rootRedirect !== undefined) issues.push(rootRedirect);
     // I7: subpath probes are judged like the root, scoped to their prefix —
     // independent of the root outcome (a missing subpath stays silent).
     for (const sub of ev.subpaths ?? []) {
-      issues.push(...subpathIssues(issue, snippetFor, typeNoteFor, policyIssueFor, brokenSeverity, sub));
+      issues.push(...subpathIssues(issue, snippetFor, typeNoteFor, policyIssueFor, brokenSeverity, sub, linkFindingsFor, redirectNoteFor));
     }
     return issues;
   },
@@ -403,6 +429,25 @@ export const llmsTxt = (severity: Severity): SiteRule => ({
 
 /** I7: judge one `<prefix>/llms.txt` probe — the same checks as the root, prefix-scoped. */
 const subpathIssues = (
+  issue: (message: string, fixHint: string, sev?: Severity, snippet?: string) => Issue,
+  snippetFor: (evidence: LlmsTxtEvidence) => string | undefined,
+  typeNoteFor: (evidence: LlmsTxtEvidence, path: string) => Issue | undefined,
+  policyIssueFor: (parsed: LlmsParse, path: string) => Issue | undefined,
+  brokenSeverity: Severity,
+  sub: LlmsSubpath,
+  linkFindingsFor: (evidence: LlmsTxtEvidence, path: string) => Issue[],
+  redirectNoteFor: (evidence: LlmsTxtEvidence, path: string) => Issue | undefined,
+): Issue[] => {
+  const { path } = sub;
+  const core = judgeSubpath(issue, snippetFor, typeNoteFor, policyIssueFor, brokenSeverity, sub);
+  const extra: Issue[] = [];
+  const note = redirectNoteFor(sub.evidence, path);
+  if (note !== undefined) extra.push(note);
+  extra.push(...linkFindingsFor(sub.evidence, path));
+  return extra.length === 0 ? core : [...core, ...extra];
+};
+
+const judgeSubpath = (
   issue: (message: string, fixHint: string, sev?: Severity, snippet?: string) => Issue,
   snippetFor: (evidence: LlmsTxtEvidence) => string | undefined,
   typeNoteFor: (evidence: LlmsTxtEvidence, path: string) => Issue | undefined,

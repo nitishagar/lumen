@@ -234,7 +234,7 @@ describe('markdown-negotiation: not checked when the crawl stops early (audit wi
     expect(messages[0]).toContain('not checked');
   });
 
-  it('a maxDurationMs stop reaches the rule (degenerate: no rows, dropped-issue warning)', async () => {
+  it('a maxDurationMs stop reaches the rule (zero pages: honest finding in siteIssues, no invented page)', async () => {
     const report = await runSiteAudit(
       new URL(ORIGIN),
       { only: ['markdown-negotiation'], crawl: { maxDurationMs: 1 } },
@@ -244,6 +244,24 @@ describe('markdown-negotiation: not checked when the crawl stops early (audit wi
     expect(report.pages).toHaveLength(0);
     // The rule emitted (only rule selected); attribution had no rows to own it.
     expect(report.configSnapshot.discoveryWarnings).toContain('site_rule_issues_dropped_no_pages');
+    const siteIssues = report.siteIssues ?? [];
+    expect(siteIssues).toHaveLength(1);
+    expect(siteIssues[0]).toMatchObject({ ruleId: 'markdown-negotiation', severity: 'info' });
+    expect(siteIssues[0]!.message).toContain('not checked');
+    // Additive only: no fabricated page, no score/count/exit-code change.
+    expect(report.summary.score).toBe(0);
+    expect(report.summary.countsBySeverity).toEqual({ error: 0, warning: 0, info: 0 });
+    expect(report.summary.byRule).toEqual([]);
+  });
+
+  it('a zero-page run surfaces site-rule findings generally (llms-txt absent)', async () => {
+    const report = await runSiteAudit(
+      new URL(ORIGIN),
+      { only: ['llms-txt'], crawl: { maxDurationMs: 1 } },
+      makeTestDeps(new FakeFetcher({ [`${ORIGIN}/robots.txt`]: { status: 404, body: '' } })),
+    );
+    expect(report.pages).toHaveLength(0);
+    expect((report.siteIssues ?? []).some((i) => i.ruleId === 'llms-txt' && i.message.includes('absent'))).toBe(true);
   });
 });
 

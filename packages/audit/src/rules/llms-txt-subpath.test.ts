@@ -112,6 +112,46 @@ describe('llmsTxt subpath judgment (#57 S-cases: rule)', () => {
     expect(issues.some((i) => i.message.includes('not machine-readable') && i.message.includes('/docs/llms.txt'))).toBe(true);
   });
 
+  it('S-judge-redirect-note: a redirected subpath reports the redirect target as info', () => {
+    const issues = rule.checkSite(sctx(withSubpaths([
+      { prefix: 'docs', path: '/docs/llms.txt', evidence: llms({
+        outcome: 'ok',
+        status: 200,
+        contentType: 'text/markdown',
+        body: MINIMAL,
+        redirectLocation: 'https://example.com/docs/latest/llms.txt',
+      }) },
+    ])));
+    expect(issues).toHaveLength(2); // covers + redirect note
+    const note = issues.find((i) => i.message.includes('https://example.com/docs/latest/llms.txt'));
+    expect(note).toBeDefined();
+    expect(note!.severity).toBe('info');
+  });
+
+  it('S-judge-broken-links: subpath link checks report broken and .md-HTML targets', () => {
+    const issues = rule.checkSite(sctx(withSubpaths([
+      { prefix: 'docs', path: '/docs/llms.txt', evidence: llms({
+        outcome: 'ok',
+        status: 200,
+        contentType: 'text/markdown',
+        body: MINIMAL,
+        linkChecks: [
+          { url: 'https://example.com/docs/missing', line: 7, status: 404, internal: true },
+          { url: 'https://example.com/docs/guide.md', line: 8, status: 200, internal: true, contentType: 'text/html', htmlLike: true },
+        ],
+      }) },
+    ])));
+    const broken = issues.find((i) => i.message.includes('broken link'));
+    expect(broken).toBeDefined();
+    expect(broken!.message).toContain('/docs/llms.txt');
+    expect(broken!.message).toContain('line 7');
+    expect(broken!.message).toContain('404');
+    const mdHtml = issues.find((i) => i.message.includes('.md'));
+    expect(mdHtml).toBeDefined();
+    expect(mdHtml!.message).toContain('/docs/llms.txt');
+    expect(mdHtml!.message).toContain('HTML');
+  });
+
   it('S-judge-html-warning: an HTML subpath is a scoped warning', () => {
     const issues = rule.checkSite(sctx(withSubpaths([
       { prefix: 'docs', path: '/docs/llms.txt', evidence: llms({ outcome: 'ok', status: 200, contentType: 'text/html', body: `<!doctype html><html><body>${'x'.repeat(100)}` }) },

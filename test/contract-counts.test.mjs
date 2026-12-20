@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { BUILT_IN_RULE_IDS } from '@lumen-seo/audit';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -55,7 +56,10 @@ describe('contract counts — prose, locked-names, and registries agree (I4)', (
   const locked = JSON.parse(read('site/src/data/locked-names.json'));
 
   it('registry counts are parsed (guard against silent regex rot)', () => {
-    expect(rules.length).toBeGreaterThan(0);
+    // The regex must find every real registry entry — including multi-line
+    // entries — not merely at least one.
+    expect(rules.length).toBe(BUILT_IN_RULE_IDS.length);
+    expect(rules).toEqual([...BUILT_IN_RULE_IDS].sort());
     expect(commands.length).toBeGreaterThan(0);
     expect(tools.length).toBeGreaterThan(0);
   });

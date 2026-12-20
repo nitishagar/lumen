@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
+import { BUILT_IN_RULE_IDS } from '@lumen-seo/audit';
 import locked from '../src/data/locked-names.json';
 import { builtHtmlFiles, readDist } from './helpers';
 
@@ -143,13 +145,18 @@ describe('G7 locked names', () => {
   });
 
   test('every built-in rule id is an anchor on the rules-reference page (E1.2 FR-3 helpUrls)', () => {
-    // Same source-parse as test/contract-counts.test.mjs — the shipped
-    // helpUrl anchors (.../docs/rules-reference/#<ruleId>) must resolve.
-    const src = readFileSync('packages/audit/src/rules/rule-set.ts', 'utf8');
-    const ids = [...src.matchAll(/\{ id: '([a-z0-9-]+)', defaultSeverity/g)].map((m) => m[1]!);
-    expect(ids.length).toBeGreaterThan(0); // registry-driven count (40 since v0.4)
+    // Same source-parse as test/contract-counts.test.mjs — resolve the path
+    // from this test file so it works from repo root AND from `site/`.
+    const src = readFileSync(
+      fileURLToPath(new URL('../../packages/audit/src/rules/rule-set.ts', import.meta.url)),
+      'utf8',
+    );
+    // `\s*` spans newlines: multi-line registry entries are checked too.
+    const ids = [...src.matchAll(/\{\s*id:\s*'([a-z0-9-]+)'/g)].map((m) => m[1]!);
+    expect(ids.length).toBe(BUILT_IN_RULE_IDS.length);
+    expect([...ids].sort()).toEqual([...BUILT_IN_RULE_IDS].sort());
     const html = readDist('docs/rules-reference/index.html');
-    for (const id of ids) {
+    for (const id of BUILT_IN_RULE_IDS) {
       expect(html, `anchor id="${id}" missing from rules-reference`).toContain(`id="${id}"`);
     }
   });

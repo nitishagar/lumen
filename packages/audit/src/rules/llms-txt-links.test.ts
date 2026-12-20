@@ -127,6 +127,35 @@ describe('collectLlmsLinks (#57 K-cases: collection)', () => {
     expect(fetcher.log.map((c) => (c.init?.method ?? 'GET').toUpperCase())).toEqual(['HEAD', 'GET']);
   });
 
+  it('K-pacing-405: the fallback GET waits for a limiter turn (non-zero delay)', async () => {
+    const time = { value: 0 };
+    const fetcher = new FakeFetcher({ [`${ORIGIN}/a`]: [{ status: 405 }, { status: 200 }] }, () => time.value);
+    const deps = makeTestDeps(fetcher, { time });
+    const limiter = new RateLimiter(deps, 250);
+    await collectLlmsLinks(linkBody(['- [a](/a)']), {
+      seed: SEED,
+      finalUrl: null,
+      cap: 50,
+      checkExternal: false,
+      deps,
+      limiter,
+      signal: undefined,
+    });
+    expect(fetcher.log).toHaveLength(2);
+    expect(fetcher.log.map((c) => (c.init?.method ?? 'GET').toUpperCase())).toEqual(['HEAD', 'GET']);
+    expect(fetcher.log[1]!.at - fetcher.log[0]!.at).toBeGreaterThanOrEqual(250);
+  });
+
+  it('K-405-bound: 405 fallbacks stay within 2 requests per capped link target', async () => {
+    const links = Array.from({ length: 5 }, (_, i) => linked(i));
+    const routes = Object.fromEntries(links.map((_, i) => [`${ORIGIN}/p${i}`, [{ status: 405 }, { status: 200 }]]));
+    const { fetcher, promise } = collect(linkBody(links), routes, { cap: 3 });
+    const { checked } = await promise;
+    expect(checked).toHaveLength(3);
+    expect(fetcher.log).toHaveLength(6); // 3 unique targets x (HEAD + GET fallback)
+    expect(fetcher.log.length).toBeLessThanOrEqual(2 * 3);
+  });
+
   it('K-md: .md targets are GET directly and sniffed for HTML', async () => {
     const { fetcher, promise } = collect(linkBody(['- [g](/guide.md)', '- [p](/plain.md)']), {
       [`${ORIGIN}/guide.md`]: { status: 200, contentType: 'text/html', body: `<!doctype html><html><body>${'x'.repeat(100)}` },
@@ -227,20 +256,24 @@ describe('llmsTxt link judgment (#57 K-cases: rule)', () => {
 });
 
 describe('llms-txt link bound e2e (#57 Phase 3)', () => {
-  it('K-bound: 1 root + ≤3 subpaths + ≤cap links; subpath links never probed', async () => {
+  const page = (inner: string): string =>
+    `<!doctype html><html lang="en"><head><title>Ample page title length</title><meta name="description" content="An adequately long meta description for the page."></head><body><h1>H</h1>${inner}</body></html>`;
+  const siteRoutes = (rootBody: string, docsBody: string): Record<string, FakeRoute> => ({
+    [`${ORIGIN}/robots.txt`]: { status: 200, contentType: 'text/plain', body: 'Sitemap: /s.xml\nUser-agent: *\n' },
+    [`${ORIGIN}/s.xml`]: { status: 200, contentType: 'application/xml', body: '<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url></urlset>' },
+    [`${ORIGIN}/`]: { status: 200, contentType: 'text/html', body: page('<a href="/docs/a">d</a><a href="/blog/b">b</a>') },
+    [`${ORIGIN}/docs/a`]: { status: 200, contentType: 'text/html', body: page('') },
+    [`${ORIGIN}/blog/b`]: { status: 200, contentType: 'text/html', body: page('') },
+    [`${ORIGIN}/llms.txt`]: { status: 200, contentType: 'text/markdown', body: rootBody },
+    [`${ORIGIN}/docs/llms.txt`]: { status: 200, contentType: 'text/markdown', body: docsBody },
+  });
+
+  it('K-bound: 1 root + ≤3 subpaths + shared cap; root-saturated subpath links stay unchecked', async () => {
     const links = Array.from({ length: 8 }, (_, i) => linked(i));
-    const page = (inner: string): string =>
-      `<!doctype html><html lang="en"><head><title>Ample page title length</title><meta name="description" content="An adequately long meta description for the page."></head><body><h1>H</h1>${inner}</body></html>`;
     const fetcher = new FakeFetcher({
-      [`${ORIGIN}/robots.txt`]: { status: 200, contentType: 'text/plain', body: 'Sitemap: /s.xml\nUser-agent: *\n' },
-      [`${ORIGIN}/s.xml`]: { status: 200, contentType: 'application/xml', body: '<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://example.com/</loc></url></urlset>' },
-      [`${ORIGIN}/`]: { status: 200, contentType: 'text/html', body: page('<a href="/docs/a">d</a><a href="/blog/b">b</a>') },
-      [`${ORIGIN}/docs/a`]: { status: 200, contentType: 'text/html', body: page('') },
-      [`${ORIGIN}/blog/b`]: { status: 200, contentType: 'text/html', body: page('') },
-      [`${ORIGIN}/llms.txt`]: { status: 200, contentType: 'text/markdown', body: linkBody(links) },
-      // A present subpath file WITH links: its links must never be probed (root-only link phase).
-      [`${ORIGIN}/docs/llms.txt`]: { status: 200, contentType: 'text/markdown', body: linkBody(['- [x](/docs/x)']) },
+      ...siteRoutes(linkBody(links), linkBody(['- [x](/docs/x)'])),
       ...Object.fromEntries(links.map((_, i) => [`${ORIGIN}/p${i}`, { status: 200 }])),
+      [`${ORIGIN}/docs/x`]: { status: 200 },
     });
     const report = await runSiteAudit(new URL(ORIGIN), { only: ['llms-txt'], crawl: { llmsTxtLinkCap: 5 } }, makeTestDeps(fetcher));
     const llmsUrls = fetcher.log.map((c) => c.url).filter((u) => u.endsWith('/llms.txt'));
@@ -249,9 +282,32 @@ describe('llms-txt link bound e2e (#57 Phase 3)', () => {
     expect(llmsUrls).toContain(`${ORIGIN}/blog/llms.txt`);
     const linkUrls = fetcher.log.map((c) => c.url).filter((u) => /\/p\d+$/.test(u));
     expect(linkUrls).toHaveLength(5);
+    // Shared budget saturated by root links: the subpath link is unchecked (cap), never fetched.
     expect(fetcher.log.some((c) => c.url === `${ORIGIN}/docs/x`)).toBe(false);
     const messages = report.pages.flatMap((p) => p.issues).filter((i) => i.ruleId === 'llms-txt').map((i) => i.message);
     expect(messages.some((m) => m.includes('covers /docs/'))).toBe(true);
-    expect(messages.some((m) => m.includes('unchecked'))).toBe(true);
+    expect(messages.some((m) => m.includes('/docs/llms.txt') && m.includes('unchecked'))).toBe(true);
+  });
+
+  it('K-shared-budget: subpath links use the one shared link budget', async () => {
+    const rootLinks = ['- [r0](/r0)', '- [r1](/r1)'];
+    const docsLinks = ['- [d0](/docs/d0)', '- [d1](/docs/d1)', '- [d2](/docs/d2)'];
+    const fetcher = new FakeFetcher({
+      ...siteRoutes(linkBody(rootLinks), linkBody(docsLinks)),
+      [`${ORIGIN}/r0`]: { status: 200 },
+      [`${ORIGIN}/r1`]: { status: 200 },
+      [`${ORIGIN}/docs/d0`]: { status: 200 },
+      [`${ORIGIN}/docs/d1`]: { status: 200 },
+      [`${ORIGIN}/docs/d2`]: { status: 200 },
+    });
+    const report = await runSiteAudit(new URL(ORIGIN), { only: ['llms-txt'], crawl: { llmsTxtLinkCap: 5 } }, makeTestDeps(fetcher));
+    const linkCalls = fetcher.log.map((c) => c.url).filter((u) => /\/(r\d|docs\/d\d)$/.test(u));
+    expect(new Set(linkCalls)).toHaveLength(5);
+    expect(linkCalls.length).toBeLessThanOrEqual(2 * 5);
+    expect(fetcher.log.some((c) => c.url === `${ORIGIN}/docs/d2`)).toBe(true);
+    expect(fetcher.log.length).toBeLessThanOrEqual(1 + 3 + 2 * 5);
+    const messages = report.pages.flatMap((p) => p.issues).filter((i) => i.ruleId === 'llms-txt').map((i) => i.message);
+    expect(messages.some((m) => m.includes('covers /docs/'))).toBe(true);
+    expect(messages.some((m) => m.includes('unchecked'))).toBe(false);
   });
 });

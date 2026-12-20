@@ -126,6 +126,12 @@ export interface SiteAuditReport {
   agents?: ReportAgents;
   /** #60 structured provenance for vendored data files; legacy warning strings retained one release. */
   provenance?: ReportProvenance;
+  /**
+   * #59 AC5: site-rule findings with no crawled page row to attribute to
+   * (e.g. a zero-page time-budget stop). Additive: page scores, summary
+   * aggregates and CI gate counts stay page-derived; absent when empty.
+   */
+  siteIssues?: Issue[];
 }
 
 /** CI-gate block: findings from `ignoredRuleIds` inform but never fail (#60). */

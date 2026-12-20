@@ -19,7 +19,7 @@ import { resolveAuditConfig } from './config.js';
 import { crawl } from './crawl/crawler.js';
 import { normalizeKey } from './crawl/url-normalize.js';
 import type { CrawlGate, CrawledPage } from './crawl/crawler.js';
-import { builtInRuleMetadata, createRuleSet } from './rules/rule-set.js';
+import { builtInRuleMetadata, createRuleSet, helpUrlFor } from './rules/rule-set.js';
 import type { AgentRuleRan } from './report/assemble.js';
 import type { BotWallEvidence, LlmsSubpath, LlmsTxtEvidence, MarkdownEvidence, RobotsEvidence, RuleContext, SiteContext, SiteRule, SitemapEvidence } from './types.js';
 import { AI_USER_AGENTS } from './data/ai-user-agents.js';
@@ -28,12 +28,13 @@ import { CHALLENGE_MARKERS_VERSION } from './crawl/challenge.js';
 import { robotsGate } from './crawl/robots-policy.js';
 import { RateLimiter } from './crawl/rate-limiter.js';
 import { discoverSitemaps } from './crawl/sitemap.js';
-import { collectLlmsLinks, fetchLlmsTxt, pickSubpathPrefixes, probeUrls } from './llms-evidence.js';
+import { collectLlmsLinksBatch, fetchLlmsTxt, pickSubpathPrefixes, probeUrls } from './llms-evidence.js';
 import { collectMarkdownEvidence } from './markdown-evidence.js';
 import { collectBotWallEvidence } from './bot-wall-evidence.js';
 import { fetchTdmrep } from './tdmrep.js';
 import type { TdmrepEvidence } from './tdmrep.js';
 import { assembleReport } from './report/assemble.js';
+import { sanitizeIssue } from './report/sanitize.js';
 import type { AuditConfig, CrawlIndex, CrawlerDeps, CrawlRule, ResolvedAuditConfig } from './types.js';
 import { LumenSeedDisallowedError } from './types.js';
 
@@ -136,32 +137,53 @@ export const runSiteAudit = async (
   // HERE, next to the limiter/deps the rules never see.
   let llmsTxtEvidence: LlmsTxtEvidence = { body: null, outcome: 'skipped', status: null, contentType: null, finalUrl: null };
   if (siteRulesWanted(ruleSet, 'llms-txt')) {
-    llmsTxtEvidence = await fetchLlmsTxt(seed, deps, limiter, signal);
-    // #57 Phase 3 (I6): the bounded link phase runs on any fetched body
-    // (ok / redirect / oversized prefix) — links in hand are checkable.
-    if (llmsTxtEvidence.body !== null) {
-      const { checked, unchecked } = await collectLlmsLinks(llmsTxtEvidence.body, {
+    let rootEvidence = await fetchLlmsTxt(seed, deps, limiter, signal);
+    // #57 Phase 3 (I7): subpath probes, independent of the root outcome.
+    const prefixes = pickSubpathPrefixes(result.pages);
+    const subpaths: LlmsSubpath[] = [];
+    for (const prefix of prefixes) {
+      if (signal?.aborted === true) break;
+      const path = `/${prefix}/llms.txt`;
+      subpaths.push({ prefix, path, evidence: await fetchLlmsTxt(seed, deps, limiter, signal, path) });
+    }
+    // #57 Phase 3 (I6/I7): one bounded link phase runs on every fetched body
+    // (root + present subpath files: ok / redirect / oversized prefix) with
+    // ONE shared cap of unique targets across all documents.
+    const docs: { body: string; finalUrl: string | null }[] = [];
+    const docOwner: ({ kind: 'root' } | { kind: 'subpath'; index: number })[] = [];
+    if (rootEvidence.body !== null) {
+      docs.push({ body: rootEvidence.body, finalUrl: rootEvidence.finalUrl });
+      docOwner.push({ kind: 'root' });
+    }
+    subpaths.forEach((sub, index) => {
+      if (sub.evidence.body !== null) {
+        docs.push({ body: sub.evidence.body, finalUrl: sub.evidence.finalUrl });
+        docOwner.push({ kind: 'subpath', index });
+      }
+    });
+    if (docs.length > 0) {
+      const results = await collectLlmsLinksBatch(docs, {
         seed,
-        finalUrl: llmsTxtEvidence.finalUrl,
         cap: resolved.crawl.llmsTxtLinkCap ?? 50,
         checkExternal: resolved.crawl.checkExternal === true,
         deps,
         limiter,
         signal,
       });
-      llmsTxtEvidence = { ...llmsTxtEvidence, linkChecks: checked, linksUnchecked: unchecked };
+      results.forEach((result, di) => {
+        const owner = docOwner[di]!;
+        if (owner.kind === 'root') {
+          rootEvidence = { ...rootEvidence, linkChecks: result.checked, linksUnchecked: result.unchecked };
+        } else {
+          const sub = subpaths[owner.index]!;
+          subpaths[owner.index] = {
+            ...sub,
+            evidence: { ...sub.evidence, linkChecks: result.checked, linksUnchecked: result.unchecked },
+          };
+        }
+      });
     }
-    // #57 Phase 3 (I7): subpath probes, independent of the root outcome.
-    const prefixes = pickSubpathPrefixes(result.pages);
-    if (prefixes.length > 0) {
-      const subpaths: LlmsSubpath[] = [];
-      for (const prefix of prefixes) {
-        if (signal?.aborted === true) break;
-        const path = `/${prefix}/llms.txt`;
-        subpaths.push({ prefix, path, evidence: await fetchLlmsTxt(seed, deps, limiter, signal, path) });
-      }
-      llmsTxtEvidence = { ...llmsTxtEvidence, subpaths };
-    }
+    llmsTxtEvidence = { ...rootEvidence, ...(prefixes.length > 0 ? { subpaths } : {}) };
     if (signal?.aborted === true) {
       warnings.push('llms_txt_check_aborted');
     }
@@ -239,7 +261,7 @@ export const runSiteAudit = async (
     // #58 stage 4: agent-probe evidence (undefined = not requested / not selected).
     ...(botWallEvidence === undefined ? {} : { botWall: botWallEvidence }),
   }, ruleErrors, warnings);
-  attributeSiteIssues(result.pages, siteIssues, seed, warnings);
+  const unattributedSiteIssues = attributeSiteIssues(result.pages, siteIssues, seed, warnings);
 
   // #60: agent groups come from the registry for built-ins, from the SPI
   // field for plugins; gate defaults are read off the active rule objects.
@@ -254,7 +276,7 @@ export const runSiteAudit = async (
     const group = builtinGroups.get(r.id) ?? (r as { agentGroup?: AgentRuleRan['group'] }).agentGroup;
     if (group !== undefined) agentRulesRan.push({ id: r.id, group });
   }
-  return assembleReport(
+  const report = assembleReport(
     result.pages,
     result.stop,
     result.startedAtMs,
@@ -268,6 +290,17 @@ export const runSiteAudit = async (
     agentRulesRan,
     activeRules,
   );
+  if (unattributedSiteIssues.length === 0) return report;
+  // #59 AC5: zero-page runs (e.g. maxDurationMs: 1) have no page row to own
+  // site-rule findings — keep them visible in the additive top-level
+  // `siteIssues` field (sanitized + docs-anchored like page issues) without
+  // fabricating a page or affecting scores/exit codes.
+  const siteIssuesForReport = unattributedSiteIssues.map((issue) => {
+    const anchor = helpUrlFor(issue.ruleId);
+    const { helpUrl: _pluginHelpUrl, ...rest } = issue;
+    return sanitizeIssue({ ...rest, ...(anchor !== undefined ? { helpUrl: anchor } : {}) });
+  });
+  return { ...report, siteIssues: siteIssuesForReport };
 };
 
 /** Abort during gate/discovery: a zero-page partial report, honestly labeled (I14). */
@@ -336,21 +369,26 @@ const runSiteRules = (
   return issues;
 };
 
-/** FR-3 attribution: the seed row owns site issues; fallback = first audited page; none -> a discovery warning (never silently dropped). */
-const attributeSiteIssues = (pages: readonly CrawledPage[], issues: readonly Issue[], seed: URL, warnings: string[]): void => {
-  if (issues.length === 0) return;
+/**
+ * FR-3 attribution: the seed row owns site issues; fallback = first audited
+ * page; none -> a discovery warning (never silently dropped from the report:
+ * the returned issues ride in the additive top-level `siteIssues` field).
+ */
+const attributeSiteIssues = (pages: readonly CrawledPage[], issues: readonly Issue[], seed: URL, warnings: string[]): Issue[] => {
+  if (issues.length === 0) return [];
   const target =
     pages.find((p) => p.url === normalizeKey(seed)) ??
     pages.find((p) => p.skipped === undefined) ??
     pages[0];
   if (target === undefined) {
     warnings.push('site_rule_issues_dropped_no_pages');
-    return;
+    return [...issues];
   }
   for (const issue of issues) {
     const list = target.issues as Issue[];
     list.push({ ...issue, url: target.url });
   }
+  return [];
 };
 
 /** The seed's surviving status for SiteContext (null when never fetched). */

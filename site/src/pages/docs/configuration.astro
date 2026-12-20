@@ -31,7 +31,7 @@ const configExample = `{
 const keys = [
   { key: 'providers', what: 'provider name per boundary (keywords, serp, pagespeed, crux, authority); unknown names are a config error listing the options' },
   { key: 'severityOverrides', what: 'per-rule severity overrides by rule id' },
-  { key: 'crawl', what: 'budgets: maxPages, maxDepth, maxDurationMs, maxConcurrency, perHostMinDelayMs; plus allowPrivateHosts (E1.1 local-target opt-in), llmsTxtLinkCap (default 50 — llms.txt link checks) and markdownProbeCap (default 5 — Markdown spread pages)' },
+  { key: 'crawl', what: 'budgets: maxPages, maxDepth, maxDurationMs, maxConcurrency, perHostMinDelayMs; plus allowPrivateHosts (E1.1 local-target opt-in), llmsTxtLinkCap (default 50 — one shared cap of unique link targets for /llms.txt and subpath llms.txt files; each target takes up to 2 caller-level requests because a HEAD 405 falls back to a paced GET, so the rule makes at most 1 root + ≤3 subpath probes + ≤2 × cap link requests; the core fetcher may add retries and up to 5 redirect hops per request) and markdownProbeCap (default 5 — Markdown spread pages)' },
   { key: 'failThreshold', what: 'lowest severity that fails a run: error | warning | info | off (default error)' },
   { key: 'byok', what: 'env-var NAMES for provider keys (values never enter the file)' },
   { key: 'plugins', what: 'local plugin files implementing extra audit rules (Node-only)' },

@@ -156,6 +156,34 @@ describe('llmsTxt judgment (#57 D-cases)', () => {
     expect(snippetOf(llms({ outcome: 'skipped' }))).toBeUndefined();
   });
 
+  it('D-redirect-note: a redirected file reports the redirect target as info', () => {
+    const issues = rule.checkSite(dctx(llms({
+      outcome: 'ok',
+      status: 200,
+      contentType: 'text/markdown',
+      body: MINIMAL,
+      finalUrl: 'https://example.com/docs/llms.txt',
+      redirectLocation: 'https://example.com/docs/llms.txt',
+    })));
+    expect(issues).toHaveLength(1);
+    expect(issues[0]!.severity).toBe('info');
+    expect(issues[0]!.message).toContain('https://example.com/docs/llms.txt');
+    expect(issues[0]!.message.toLowerCase()).toContain('redirect');
+  });
+
+  it('D-redirect-note-pinned-info: rule override does not escalate the redirect note', () => {
+    const warned = llmsTxt('warning');
+    const issues = warned.checkSite(dctx(llms({
+      outcome: 'ok',
+      status: 200,
+      contentType: 'text/markdown',
+      body: MINIMAL,
+      redirectLocation: 'https://example.com/docs/llms.txt',
+    })));
+    expect(issues).toHaveLength(1);
+    expect(issues[0]!.severity).toBe('info');
+  });
+
   it('D-disclaimer: evidence-based, three facts, no ranking claim', () => {
     const msg = messages(dctx(llms({ outcome: 'absent', status: 404 })))[0]!;
     expect(msg).toContain('Google Search does not use it');

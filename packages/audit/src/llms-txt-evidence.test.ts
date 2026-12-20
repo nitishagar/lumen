@@ -44,6 +44,43 @@ describe('fetchLlmsTxt (#57 E-cases)', () => {
   it('E-redirect: 3xx without Location → redirect with finalUrl', async () => {
     const ev = await fetchWith({ status: 301, finalUrl: `${ORIGIN}/llms.txt`, body: '# T\n' });
     expect(ev).toMatchObject({ outcome: 'redirect', status: 301, finalUrl: `${ORIGIN}/llms.txt` });
+    expect(ev.redirectLocation).toBeUndefined();
+  });
+
+  it('E-redirect-followed: followed redirect records the redirect target', async () => {
+    const ev = await fetchWith({ status: 200, contentType: 'text/markdown', finalUrl: `${ORIGIN}/docs/llms.txt`, body: '# T\n' });
+    expect(ev).toMatchObject({
+      outcome: 'ok',
+      status: 200,
+      finalUrl: `${ORIGIN}/docs/llms.txt`,
+      redirectLocation: `${ORIGIN}/docs/llms.txt`,
+    });
+  });
+
+  it('E-redirect-404: a redirect ending in 404 still records the redirect target', async () => {
+    const ev = await fetchWith({ status: 404, finalUrl: `${ORIGIN}/docs/llms.txt` });
+    expect(ev).toMatchObject({
+      outcome: 'absent',
+      status: 404,
+      finalUrl: `${ORIGIN}/docs/llms.txt`,
+      redirectLocation: `${ORIGIN}/docs/llms.txt`,
+    });
+  });
+
+  it('E-redirect-location: a non-following 3xx Location resolves to an absolute http(s) URL', async () => {
+    const ev = await fetchWith({ status: 301, headers: { location: '/docs/llms.txt' }, body: '# T\n' });
+    expect(ev).toMatchObject({ outcome: 'redirect', status: 301, redirectLocation: `${ORIGIN}/docs/llms.txt` });
+  });
+
+  it('E-redirect-location-non-http: non-http(s) Location is ignored', async () => {
+    const ev = await fetchWith({ status: 301, headers: { location: 'javascript:alert(1)' }, body: '# T\n' });
+    expect(ev.outcome).toBe('redirect');
+    expect(ev.redirectLocation).toBeUndefined();
+  });
+
+  it('E-no-redirect: a plain 200 does not set redirectLocation', async () => {
+    const ev = await fetchWith({ status: 200, contentType: 'text/markdown', body: '# T\n' });
+    expect(ev.redirectLocation).toBeUndefined();
   });
 
   it('E-oversized: body past 2 MB → oversized with prefix + truncated', async () => {

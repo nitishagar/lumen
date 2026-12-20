@@ -51,6 +51,17 @@ export const renderHtml = (report: SiteAuditReport): string => {
         }</td></tr>`,
     )
     .join('');
+  // #59 AC5: site-rule findings with no crawled page row (zero-page runs).
+  const siteIssues = report.siteIssues ?? [];
+  const siteSection =
+    siteIssues.length === 0
+      ? ''
+      : `<h2>Site-level findings</h2>\n<table><thead><tr><th>severity</th><th>rule</th><th>finding</th><th>fix</th></tr></thead><tbody>${siteIssues
+          .map(
+            (i) =>
+              `<tr><td>${escapeHtml(i.severity)}</td><td>${escapeHtml(i.ruleId)}</td><td>${escapeHtml(i.message)}</td><td>${escapeHtml(i.fixHint ?? '')}</td></tr>`,
+          )
+          .join('')}</tbody></table>`;
   // #60 I8: agent groups with spec maturity (older reports without agents render as before).
   const agentsSection = (() => {
     if (report.agents === undefined) return '';
@@ -141,7 +152,8 @@ export const renderHtml = (report: SiteAuditReport): string => {
 </p>
 ${report.incomplete ? `<p class="warn">INCOMPLETE run (stopReason: ${escapeHtml(report.stopReason ?? 'unknown')}) — treat every count as a lower bound.</p>` : ''}
 <h2>Findings by rule</h2>
-${groups.length === 0 ? '<p>No findings.</p>' : `<table><thead><tr><th>severity</th><th>rule</th><th>pages</th><th>fix</th><th>samples</th></tr></thead><tbody>${rows}</tbody></table>`}
+${groups.length === 0 ? (siteIssues.length === 0 ? '<p>No findings.</p>' : '<p>No page-rule findings.</p>') : `<table><thead><tr><th>severity</th><th>rule</th><th>pages</th><th>fix</th><th>samples</th></tr></thead><tbody>${rows}</tbody></table>`}
+${siteSection}
 <h2>Pages</h2>
 <table><thead><tr><th>URL</th><th>status</th><th>score</th><th>title</th></tr></thead><tbody>${pages}</tbody></table>
 ${agentsSection}
