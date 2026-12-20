@@ -37,6 +37,18 @@ export const MAY_NOT_APPLY_LABEL = 'robots.txt may not apply';
 /** Neutral note for user-triggered fetchers whose vendor says robots.txt may not apply (#55 to-do 4). */
 export const USER_FETCH_WAF_NOTE = "robots.txt alone can't block these; if you need to enforce a policy, use a WAF with the vendor's IP list";
 
+/** `wafNote` for user-fetch entries whose vendor says robots.txt may not apply (partial or no). */
+export const wafNoteFor = (entry: {
+  readonly purpose: AiAgentPurpose;
+  readonly obeysRobots: AiAgentObeysRobots;
+  readonly ipListUrl?: string;
+}): string | undefined => {
+  if (entry.purpose !== 'user-fetch' || (entry.obeysRobots !== 'partial' && entry.obeysRobots !== 'no')) return undefined;
+  return entry.ipListUrl !== undefined
+    ? `${USER_FETCH_WAF_NOTE} (${entry.ipListUrl})`
+    : `${USER_FETCH_WAF_NOTE} (no vendor IP list URL documented)`;
+};
+
 /** One structured matrix row in `evidence.details` (R3). `line` is null when no rule decided. */
 export type AiCrawlerMatrixRow = {
   token: string;
@@ -122,6 +134,7 @@ export const aiCrawlerAccess = (severity: Severity): SiteRule => ({
     const byToken = new Map(detailed.map((r) => [r.token, r]));
     const matrix: AiCrawlerMatrixRow[] = AI_USER_AGENTS.entries.map((e: AiUserAgentEntry) => {
       const row = byToken.get(e.token);
+      const wafNote = wafNoteFor(e);
       return {
         token: e.token,
         vendor: e.vendor,
@@ -136,9 +149,7 @@ export const aiCrawlerAccess = (severity: Severity): SiteRule => ({
             ? { note: row.note }
             : {}),
         ...(e.ipListUrl !== undefined ? { ipListUrl: e.ipListUrl } : {}),
-        ...(e.purpose === 'user-fetch' && e.obeysRobots === 'partial'
-          ? { wafNote: e.ipListUrl !== undefined ? `${USER_FETCH_WAF_NOTE} (${e.ipListUrl})` : `${USER_FETCH_WAF_NOTE} (no vendor IP list URL documented)` }
-          : {}),
+        ...(wafNote === undefined ? {} : { wafNote }),
       };
     });
     const shared = byToken.get(SHARED_TRAINING_TOKEN);

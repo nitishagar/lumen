@@ -107,6 +107,24 @@ describe('human agent output (#55 to-do 4, #56 to-do 6)', () => {
     expect(none).toContain('no AI usage preferences found');
   });
 
+  it('review1: picks the AI usage signals summary issue, not a contradiction, when contradictions are present', () => {
+    const contradiction: Issue = {
+      ruleId: 'ai-policy-consistency',
+      severity: 'warning',
+      message: 'Content-Signal welcomes training (ai-train=yes) but the shared training preference opposes it (Disallow: /)',
+      evidence: { selector: 'robots.txt' },
+      url: ORIGIN,
+      fixHint: 'state the same training preference in both places so automated readers see one answer',
+    };
+    const summary = policyIssue('AI usage signals: 2 sources found, 1 conflict');
+    for (const verbose of [false, true]) {
+      const out = humanSummary(reportWith([contradiction, summary]), 'warning', { verbose });
+      const lines = out.split('\n').filter((l) => l.includes('AI usage signals: 2 sources found, 1 conflict'));
+      expect(lines, `verbose=${String(verbose)}`).toHaveLength(1);
+      expect(out, `verbose=${String(verbose)}`).not.toContain('Content-Signal welcomes training');
+    }
+  });
+
   it('#55: shows the full crawler matrix only under --verbose, with WAF note and IP-list URL', () => {
     const report = reportWith([matrixIssue()]);
     const plain = humanSummary(report, 'warning');

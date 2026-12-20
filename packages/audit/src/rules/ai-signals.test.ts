@@ -121,6 +121,27 @@ describe('extractAiSignals (#56 H-cases)', () => {
     expect(malformedMeta.signalProblems?.some((p) => p.source === 'Bingbot meta')).toBe(true);
   });
 
+  it('review1: ordinary colonless Bingbot directives are valid; bare ai-training/ai-grounding without a value are reported', () => {
+    const ordinaryMeta = signalsOf('<html><head><meta name="bingbot" content="noindex, nocache"></head><body></body></html>');
+    expect(ordinaryMeta.signalProblems ?? []).toEqual([]);
+
+    const bareTrainingMeta = signalsOf('<html><head><meta name="bingbot" content="noindex, ai-training"></head><body></body></html>');
+    expect(bareTrainingMeta.signalProblems?.some((p) => p.source === 'Bingbot meta' && /ai-training/.test(p.message))).toBe(true);
+    expect(bareTrainingMeta.signalProblems?.some((p) => /noindex/.test(p.message))).toBe(false);
+
+    const bareGroundingMeta = signalsOf('<html><head><meta name="bingbot" content="ai-grounding"></head><body></body></html>');
+    expect(bareGroundingMeta.signalProblems?.some((p) => p.source === 'Bingbot meta' && /ai-grounding/.test(p.message))).toBe(true);
+
+    const ordinaryHeader = signalsOf(HTML, { 'X-Robots-Tag': 'bingbot: noindex' });
+    expect(ordinaryHeader.signalProblems ?? []).toEqual([]);
+
+    const bareTrainingHeader = signalsOf(HTML, { 'X-Robots-Tag': 'bingbot: ai-training' });
+    expect(bareTrainingHeader.signalProblems?.some((p) => p.source === 'Bingbot X-Robots-Tag' && /ai-training/.test(p.message))).toBe(true);
+
+    const bareGroundingHeader = signalsOf(HTML, { 'X-Robots-Tag': 'bingbot: ai-grounding' });
+    expect(bareGroundingHeader.signalProblems?.some((p) => p.source === 'Bingbot X-Robots-Tag' && /ai-grounding/.test(p.message))).toBe(true);
+  });
+
   it('H-robust: hostile headers/meta never throw, other agents ignored', () => {
     const s = signalsOf(
       '<html><head><meta name="robots" content=",,,"><script type="application/ld+json">[{oops}</script><meta name="tdm-reservation" content=""></head><body></body></html>',

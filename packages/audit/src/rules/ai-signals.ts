@@ -209,7 +209,12 @@ export const extractAiSignals = (headers: Headers, dom: CheerioAPI): AiPageSigna
       if (trimmed === '') continue;
       const colon = trimmed.indexOf(':');
       if (colon === -1) {
-        problems.push({ source: 'Bingbot meta', message: `malformed entry "${trimmed.slice(0, 40)}" (expected directive:value)` });
+        // Ordinary Bingbot directives without a colon (noindex, nocache, …)
+        // are valid; only a bare AI directive is missing its value.
+        const bare = trimmed.toLowerCase();
+        if (bare === 'ai-training' || bare === 'ai-grounding') {
+          problems.push({ source: 'Bingbot meta', message: `malformed entry "${trimmed.slice(0, 40)}" (expected directive:value)` });
+        }
         continue;
       }
       const directive = trimmed.slice(0, colon).trim().toLowerCase();

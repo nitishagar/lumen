@@ -12,7 +12,7 @@ import type { FakeRoute } from './testing/fake-fetcher.js';
 import { makeTestDeps } from './testing/deps.js';
 import { LumenRobotsUnreachableError } from './types.js';
 import { AI_USER_AGENTS } from './data/ai-user-agents.js';
-import { isAiCrawlerMatrixDetails, MAY_NOT_APPLY_LABEL } from './rules/ai-search.js';
+import { isAiCrawlerMatrixDetails, MAY_NOT_APPLY_LABEL, wafNoteFor } from './rules/ai-search.js';
 import { isAiPolicySourcesDetails } from './rules/ai-policy.js';
 import { BUILT_IN_RULES } from './rules/rule-set.js';
 import type { AiPolicySourcesDetails } from './rules/ai-policy.js';
@@ -289,6 +289,17 @@ describe('AI-crawler matrix (#55 R-cases)', () => {
     }
     expect(byToken.get('ChatGPT-User')?.ipListUrl).toBe('https://openai.com/chatgpt-user.json');
     expect(byToken.get('Perplexity-User')?.ipListUrl).toBe('https://www.perplexity.ai/perplexity-user.json');
+  });
+
+  it('review1: wafNoteFor covers future obeysRobots:no user-fetch entries too', () => {
+    const no = wafNoteFor({ purpose: 'user-fetch', obeysRobots: 'no', ipListUrl: 'https://example.com/ip.json' });
+    expect(no).toContain("robots.txt alone can't block these");
+    expect(no).toContain("use a WAF with the vendor's IP list");
+    expect(no).toContain('https://example.com/ip.json');
+    const noWithoutUrl = wafNoteFor({ purpose: 'user-fetch', obeysRobots: 'no' });
+    expect(noWithoutUrl).toContain('no vendor IP list URL documented');
+    expect(wafNoteFor({ purpose: 'user-fetch', obeysRobots: 'yes' })).toBeUndefined();
+    expect(wafNoteFor({ purpose: 'training', obeysRobots: 'no' })).toBeUndefined();
   });
 
   it('#55 to-do 4: user-triggered fetchers carry a neutral WAF/IP-list note with URL where known', async () => {
@@ -704,6 +715,17 @@ describe('ai-policy-consistency (#56 C-cases)', () => {
     expect(text).toContain('ai-grounding');
     expect(text).toContain('maybe');
     expect(rowBySource(report, 'Content-Usage (header)').train).toBe('unknown');
+  });
+
+  it('review1: a normal Bingbot noindex/nocache page produces no malformed finding', async () => {
+    const report = await audit({
+      [`${ORIGIN}/robots.txt`]: robotsRoute(C9_ROBOTS),
+      [`${ORIGIN}/`]: seedRoute(`${HEAD}<meta name="bingbot" content="noindex, nocache">`),
+    });
+    const issues = policyIssues(report);
+    expect(issues.some((i) => /malformed/i.test(i.message)), issues.map((i) => i.message).join(' | ')).toBe(false);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]!.message).toBe('no AI usage preferences found');
   });
 
   it('C11: no message or fixHint recommends a training/search policy', async () => {
