@@ -1,3 +1,5 @@
+import { AbortedError } from '@lumen-seo/core';
+
 /**
  * Capped body reads (I15): Content-Length pre-check plus a capped stream
  * read. Oversized bodies abort the read — pages are skipped `oversized`;
@@ -54,20 +56,61 @@ export interface BodyPrefix {
  * it does not short-circuit to empty text when Content-Length exceeds the
  * cap, and `bytes` is the prefix length, never a full-size claim.
  */
-export const readBodyPrefix = async (res: Response, cap: number): Promise<BodyPrefix> => {
+export interface BodyPrefixOptions {
+  /** Abort the read promptly (cancels the underlying stream reader). */
+  readonly signal?: AbortSignal;
+}
+
+const abortError = (): AbortedError => new AbortedError('audit');
+
+/** Race one promise with a caller signal so a slow-drip body cannot hang the probe. */
+const raceSignal = async <T>(promise: Promise<T>, signal: AbortSignal | undefined, onAbort?: () => void): Promise<T> => {
+  if (signal === undefined) return promise;
+  if (signal.aborted) {
+    onAbort?.();
+    throw abortError();
+  }
+  return await new Promise<T>((resolve, reject) => {
+    const abort = (): void => {
+      onAbort?.();
+      reject(abortError());
+    };
+    signal.addEventListener('abort', abort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', abort);
+        resolve(value);
+      },
+      (err: unknown) => {
+        signal.removeEventListener('abort', abort);
+        reject(err);
+      },
+    );
+  });
+};
+
+export const readBodyPrefix = async (res: Response, cap: number, o: BodyPrefixOptions = {}): Promise<BodyPrefix> => {
   const slicePrefix = (bytes: Uint8Array): BodyPrefix => {
     const truncated = bytes.length > cap;
     const prefix = truncated ? bytes.subarray(0, cap) : bytes;
     return { text: new TextDecoder().decode(prefix), bytes: prefix.length, truncated };
   };
   if (res.body === null) {
-    return slicePrefix(new TextEncoder().encode(await res.text()));
+    const text = await raceSignal(res.text(), o.signal);
+    return slicePrefix(new TextEncoder().encode(text));
   }
   const reader = res.body.getReader();
+  const cancelReader = (): void => {
+    void reader.cancel().catch(() => {});
+  };
+  if (o.signal?.aborted === true) {
+    cancelReader();
+    throw abortError();
+  }
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
-    const { done, value } = await reader.read();
+    const { done, value } = await raceSignal(reader.read(), o.signal, cancelReader);
     if (done) break;
     chunks.push(value);
     total += value.byteLength;

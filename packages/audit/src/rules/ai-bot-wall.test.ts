@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { aiBotWall } from './ai-bot-wall.js';
-import { BOT_WALL_CAVEAT } from '../bot-wall-evidence.js';
+import { BOT_WALL_CAVEAT, BOT_WALL_INCOMPLETE_PROBE_CAVEAT, BOT_WALL_NO_PROBE_CAVEAT } from '../bot-wall-evidence.js';
 import { resolveAuditConfig } from '../config.js';
 import type { BotWallEvidence, BotWallRow, SiteContext } from '../types.js';
 
@@ -35,7 +35,7 @@ const ev = (over: Partial<BotWallEvidence> & { tokens: BotWallEvidence['tokens']
   ...over,
 });
 
-const bctx = (botWall: BotWallEvidence | undefined, robotsBody = ALLOWS_ALL): SiteContext => ({
+const bctx = (botWall: BotWallEvidence | undefined, robotsBody: string | null = ALLOWS_ALL): SiteContext => ({
   seed: { url: SEED_KEY, status: 200 },
   robots: { body: robotsBody, outcome: 'ok' },
   sitemaps: [],
@@ -64,7 +64,8 @@ describe('ai-bot-wall wall warnings (I9)', () => {
     expect(wall[0]!.message).toContain(SEED_KEY);
     expect(wall[0]!.message).toContain('HTTP 403');
     expect(wall[0]!.message).toContain(BOT_WALL_CAVEAT);
-    expect(wall[0]!.fixHint).toContain(BOT_WALL_CAVEAT);
+    expect(wall[0]!.fixHint).not.toContain(BOT_WALL_CAVEAT);
+    expect(wall[0]!.fixHint).toContain('allowed by robots.txt');
     expect(wall[0]!.url).toBe(SEED_KEY);
   });
 
@@ -120,10 +121,15 @@ describe('ai-bot-wall 402 findings (I8/I9)', () => {
             crawlerPrice: { currency: 'USD', amount: '0.01' },
             x402: {
               ok: true,
-              value: {
-                x402Version: 2,
-                accepts: [{ scheme: 'exact', network: 'base', amount: '5', asset: '0xA', payTo: '0xB', maxTimeoutSeconds: 30 }],
-              },
+              version: 2,
+              scheme: 'exact',
+              network: 'base',
+              amount: '5',
+              asset: '0xA',
+              payTo: '0xB',
+              maxTimeoutSeconds: 30,
+              offers: 'exact on base amount 5 asset 0xA (payTo 0xB, maxTimeoutSeconds 30)',
+              acceptsCount: 1,
             },
           },
           ...over,
@@ -136,6 +142,9 @@ describe('ai-bot-wall 402 findings (I8/I9)', () => {
     const info = issues.find((i) => i.severity === 'info' && i.message.includes('402'))!;
     expect(info.message).toContain('USD 0.01');
     expect(info.message).toContain('exact');
+    expect(info.message).toContain('base');
+    expect(info.message).toContain('5');
+    expect(info.message).toContain('0xA');
     expect(info.message).toContain(BOT_WALL_CAVEAT);
     const warn = issues.find((i) => i.severity === 'warning')!;
     expect(warn.message).toContain('llms.txt');
@@ -176,7 +185,7 @@ describe('ai-bot-wall identical info (I9)', () => {
 
   it('no identical info when any token differs, fails, or skips', () => {
     const hasIdenticalInfo = (issues: { message: string }[]): boolean =>
-      issues.some((i) => i.message.startsWith('identical for all'));
+      issues.some((i) => i.message.includes('identical for all'));
     const differs = identicalEv();
     (differs.rows as BotWallRow[])[1] = { ...differs.rows[1]!, status: 403, bytes: 10 };
     expect(hasIdenticalInfo(rule.checkSite(bctx(differs)))).toBe(false);
@@ -191,12 +200,12 @@ describe('ai-bot-wall identical info (I9)', () => {
 
 describe('ai-bot-wall not_checked (absent + all five reasons)', () => {
   it.each([
-    ['aborted', 'aborted'],
-    ['seed_failed', 'seed'],
-    ['no_targets', 'targets'],
-    ['no_tokens', 'tokens'],
-    ['collect_failed', 'collection failed'],
-  ] as const)('reason %s reports one not-checked info without a caveat', (reason, phrase) => {
+    ['aborted', 'aborted', BOT_WALL_INCOMPLETE_PROBE_CAVEAT],
+    ['seed_failed', 'seed', BOT_WALL_NO_PROBE_CAVEAT],
+    ['no_targets', 'targets', BOT_WALL_NO_PROBE_CAVEAT],
+    ['no_tokens', 'tokens', BOT_WALL_NO_PROBE_CAVEAT],
+    ['collect_failed', 'collection failed', BOT_WALL_INCOMPLETE_PROBE_CAVEAT],
+  ] as const)('reason %s reports one not-checked info with a truthful caveat', (reason, phrase, caveat) => {
     const issues = rule.checkSite(
       bctx({ status: 'not_checked', reason, tokens: [], targets: [], baselines: [], rows: [], caveat: BOT_WALL_CAVEAT }),
     );
@@ -204,14 +213,132 @@ describe('ai-bot-wall not_checked (absent + all five reasons)', () => {
     expect(issues[0]!.severity).toBe('info');
     expect(issues[0]!.message).toContain('not checked');
     expect(issues[0]!.message).toContain(phrase);
-    expect(issues[0]!.message).not.toContain('probe=<token>');
+    expect(issues[0]!.message).toContain(caveat);
   });
 
-  it('absent evidence (probing not requested) reports not-checked, never a pass', () => {
+  it('absent evidence (probing not requested) reports not-checked with a truthful no-probe caveat', () => {
     const issues = rule.checkSite(bctx(undefined));
     expect(issues).toHaveLength(1);
     expect(issues[0]!.severity).toBe('info');
     expect(issues[0]!.message).toContain('--probe-agents');
+    expect(issues[0]!.message).toContain(BOT_WALL_NO_PROBE_CAVEAT);
+    expect(issues[0]!.message).not.toContain('lumen sent its own User-Agent with probe=<token> appended;');
+  });
+});
+
+describe('ai-bot-wall redirect, baseline-equality, unknown-robots and failure findings', () => {
+  const oneTarget = (baseline: Partial<BotWallRow>, token: Partial<BotWallRow>, robotsBody: string | null = ALLOWS_ALL) =>
+    bctx(
+      ev({
+        tokens: [{ token: 'GPTBot', known: true }],
+        targets: [SEED_KEY],
+        baselines: [base(SEED_KEY, baseline)],
+        rows: [row({ token: 'GPTBot', url: SEED_KEY, ...token })],
+      }),
+      robotsBody,
+    );
+
+  it('the same redirect for baseline and token (ignoring query string) is not a block and never reports baseline-blocks', () => {
+    const issues = rule.checkSite(
+      oneTarget(
+        { status: 302, location: '/login?x=1' },
+        { status: 302, location: '/login?x=2' },
+      ),
+    );
+    expect(issues.some((i) => i.severity === 'warning')).toBe(false);
+    expect(issues.some((i) => i.message.includes("blocks lumen's normal requests as well"))).toBe(false);
+  });
+
+  it('a redirect seen only by the token is a warning naming the Location (target never fetched)', () => {
+    const issues = rule.checkSite(
+      oneTarget({ status: 200 }, { status: 302, location: 'https://example.com/challenge' }),
+    );
+    const w = issues.find((i) => i.ruleId === 'ai-bot-wall' && i.severity === 'warning')!;
+    expect(w.message).toContain('HTTP 302');
+    expect(w.message).toContain('https://example.com/challenge');
+    expect(w.message).toContain(BOT_WALL_CAVEAT);
+  });
+
+  it('when the normal UA gets the same block, does not blame the token and says nothing bot-specific is concluded', () => {
+    const issues = rule.checkSite(oneTarget({ status: 403 }, { status: 403 }));
+    expect(issues.some((i) => i.severity === 'warning' && i.message.includes('robots allows'))).toBe(false);
+    const info = issues.find((i) => i.severity === 'info' && i.message.includes("blocks lumen's normal requests as well"))!;
+    expect(info).toBeDefined();
+    expect(info.message).toContain('nothing bot-specific');
+    expect(info.message).toContain(BOT_WALL_CAVEAT);
+  });
+
+  it('same challenge for the normal UA likewise does not blame the token', () => {
+    const chall = { vendor: 'cloudflare', marker: 'just-a-moment', confidence: 'high' as const };
+    const issues = rule.checkSite(oneTarget({ status: 403, challenge: chall }, { status: 403, challenge: chall }));
+    expect(issues.some((i) => i.severity === 'warning')).toBe(false);
+    expect(issues.some((i) => i.message.includes("blocks lumen's normal requests as well"))).toBe(true);
+  });
+
+  it('unknown robots (null body) is never described as "robots allows" and the table says unknown', () => {
+    const issues = rule.checkSite(oneTarget({ status: 200 }, { status: 403 }, null));
+    const w = issues.find((i) => i.severity === 'warning')!;
+    expect(w.message).not.toContain('robots allows');
+    expect(w.message).toContain('robots.txt is unavailable');
+    const summary = issues.find((i) => i.ruleId === 'ai-bot-wall' && Array.isArray((i.evidence.details as { tableRows?: unknown } | undefined)?.tableRows))!;
+    const tableRows = (summary.evidence.details as { tableRows: { robots: string }[] }).tableRows;
+    expect(tableRows[0]!.robots).toBe('unknown');
+  });
+
+  it('a connection reset/timeout for a token while the baseline succeeds is a possible-block warning', () => {
+    const errorRow = row({ token: 'GPTBot', url: SEED_KEY, status: null as unknown as number, error: 'TypeError', contentType: null, bytes: 0, sizeRatio: null });
+    const issues = rule.checkSite(
+      bctx(ev({ tokens: [{ token: 'GPTBot', known: true }], targets: [SEED_KEY], baselines: [base(SEED_KEY)], rows: [errorRow] })),
+    );
+    const w = issues.find((i) => i.severity === 'warning')!;
+    expect(w).toBeDefined();
+    expect(w.message).toContain('possible');
+    expect(w.message).toContain('possible block');
+    expect(w.message).toContain('TypeError');
+    expect(w.message).toContain(BOT_WALL_CAVEAT);
+  });
+
+  it('a timeout error for a token while baseline succeeds is also a finding', () => {
+    const errorRow = row({ token: 'GPTBot', url: SEED_KEY, status: null as unknown as number, error: 'TimeoutError', contentType: null, bytes: 0, sizeRatio: null });
+    const issues = rule.checkSite(
+      bctx(ev({ tokens: [{ token: 'GPTBot', known: true }], targets: [SEED_KEY], baselines: [base(SEED_KEY)], rows: [errorRow] })),
+    );
+    expect(issues.some((i) => i.severity === 'warning' && i.message.includes('possible block'))).toBe(true);
+  });
+
+  it('a token failure under unknown robots is still a finding, worded with unknown robots', () => {
+    const errorRow = row({ token: 'GPTBot', url: SEED_KEY, status: null as unknown as number, error: 'TypeError', contentType: null, bytes: 0, sizeRatio: null });
+    const issues = rule.checkSite(
+      bctx(ev({ tokens: [{ token: 'GPTBot', known: true }], targets: [SEED_KEY], baselines: [base(SEED_KEY)], rows: [errorRow] }), null),
+    );
+    const w = issues.find((i) => i.severity === 'warning')!;
+    expect(w.message).toContain('possible block');
+    expect(w.message).not.toContain('robots allows');
+    expect(w.message).toContain('robots.txt is unavailable');
+  });
+
+  it('local config/SSRF errors are not misreported as possible WAF blocks', () => {
+    const errorRow = row({ token: 'GPTBot', url: SEED_KEY, status: null as unknown as number, error: 'ConfigError', contentType: null, bytes: 0, sizeRatio: null });
+    const issues = rule.checkSite(
+      bctx(ev({ tokens: [{ token: 'GPTBot', known: true }], targets: [SEED_KEY], baselines: [base(SEED_KEY)], rows: [errorRow] })),
+    );
+    expect(issues.some((i) => i.severity === 'warning' && i.message.includes('possible block'))).toBe(false);
+  });
+
+  it('a baseline that is also 402 is reported as blocking normal requests too, without a token paywall warning', () => {
+    const paidRow = row({ token: 'GPTBot', url: LLMS_URL, status: 402, bytes: 20, sizeRatio: null, payment: { crawlerPrice: { currency: 'USD', amount: '0.01' } } });
+    const issues = rule.checkSite(
+      bctx(
+        ev({
+          tokens: [{ token: 'GPTBot', known: true }],
+          targets: [LLMS_URL],
+          baselines: [base(LLMS_URL, { status: 402, bytes: 20 })],
+          rows: [paidRow],
+        }),
+      ),
+    );
+    expect(issues.some((i) => i.severity === 'warning' && i.message.includes('paywalled'))).toBe(false);
+    expect(issues.some((i) => i.message.includes("blocks lumen's normal requests as well (HTTP 402)"))).toBe(true);
   });
 });
 

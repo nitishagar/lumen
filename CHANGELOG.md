@@ -10,8 +10,8 @@ All notable changes to lumen are documented here. The format follows
 
 - **AI bot-wall probe rule (#58 stage 4)**: the new `agents`/`access`
   site rule `ai-bot-wall` judges the stage-3 probe evidence. With
-  `--probe-agents` (up to 16 tokens), the seed plus up to 5 same-origin
-  targets are re-requested once per AI bot user-agent plus a plain-UA
+  `--probe-agents` (up to 16 tokens), the seed, robots.txt, llms.txt and up
+  to 2 same-origin template pages (max 5 targets) are re-requested once per AI bot user-agent plus a plain-UA
   baseline (max 54 probe requests, paced, 120 s phase budget); the rule
   warns when a robots-allowed bot is walled in practice (HTTP 403/429,
   vendor challenge, or a decoded paywall signal — `PAYMENT-REQUIRED` /
@@ -156,6 +156,30 @@ All notable changes to lumen are documented here. The format follows
   `crawl.llmsTxtLinkCap` budget with the root file (link request bounds are
   documented as up to 2 requests per unique target). Redirect targets are
   recorded in `redirectLocation` and shown as an info note.
+- **AI bot-wall probe gaps (#58)**: probe and baseline requests use an
+  additive `followRedirects: false` fetch option (3xx returned unfollowed with
+  `Location` recorded) so token redirects are observed without fetching their
+  target; baseline redirects are instead resolved hop by hop within the same
+  host / http→https / apex↔www scope, paced and counted against the 54-request
+  cap (up to 2 template pages keeps 5 targets so the default 8 tokens leave
+  headroom, and trailing rows skip visibly as `skipped:cap` if still needed),
+  while offsite/hop-cap baseline redirects are reported honestly as not probed.
+  The 5 s per-probe timeout covers the body read and is capped by the
+  remaining 120 s phase budget plus limiter wait; same baseline/token redirects
+  (query ignored) are never a block; when the normal UA receives the same block
+  the rule reports that nothing bot-specific can be concluded instead of blaming
+  the token; a token connection reset/timeout while the baseline succeeds is a
+  possible-block warning (local/config errors excluded); unavailable robots.txt
+  bodies are reported as unknown, never “robots allows”; x402 402 findings
+  report scheme, network, amount and asset with a depth-safe flattened JSON
+  shape surviving the sanitizer cap, keeping payTo/timeout in details/table;
+  every `ai-bot-wall` finding carries its finding first and truthful identity
+  caveat last inside the 300-char stored-message cap (long URLs shortened in the
+  middle, price values never cut; `fixHint` carries unbundled advice) including
+  not-requested/not-checked findings; seed URLs with a `#fragment` match the
+  normalized key; Markdown/HTML reports render the per-token × URL table from
+  structured rows (including top-level `siteIssues`) with format-specific
+  escaping, and #64's per-group Markdown findings escape hostile HTML too.
 - **`--only` ignored on the real CLI path (#60)**: the Node composition
   dropped the scope's `only` tokens, so `--only` silently audited everything
   (even a bogus token reached the network). Unknown tokens now exit 2 before

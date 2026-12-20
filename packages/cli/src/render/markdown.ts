@@ -4,12 +4,23 @@
  * `$GITHUB_STEP_SUMMARY`.
  */
 import type { BaselineDiff } from '@lumen-seo/audit';
-import { builtInRuleMetadata, isAiCrawlerMatrixDetails, isAiPolicySourcesDetails } from '@lumen-seo/audit';
+import { builtInRuleMetadata, isAiBotWallDetails, isAiCrawlerMatrixDetails, isAiPolicySourcesDetails } from '@lumen-seo/audit';
 import type { SiteAuditReport } from '@lumen-seo/core';
+import type { AiBotWallDetails } from '@lumen-seo/audit';
 
 export interface MarkdownOptions {
   baseline?: { path: string; diff: BaselineDiff };
 }
+
+/** Inline Markdown/HTML-safe table/bullet cell: backslash, HTML chars, newline, pipe. */
+const mdInline = (s: string): string =>
+  s
+    .replace(/\\/g, '\\\\')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\r?\n/g, ' ')
+    .replace(/\|/g, '\\|');
 
 export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {}): string => {
   const c = report.summary.countsBySeverity;
@@ -92,8 +103,10 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
         lines.push(g.total === 0 ? 'No agent rules ran in this group.' : 'No findings.');
       } else {
         for (const i of findings) {
-          const message = i.message.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
-          lines.push(`- **${i.severity}** \`${i.ruleId}\` ${maturityLabel(i.ruleId)} — ${message}${i.url !== undefined ? ` (${i.url})` : ''}`);
+          const message = mdInline(i.message);
+          lines.push(
+            `- **${i.severity}** \`${i.ruleId}\` ${maturityLabel(i.ruleId)} — ${message}${i.url !== undefined ? ` (${mdInline(i.url)})` : ''}`,
+          );
         }
       }
     }
@@ -133,6 +146,20 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
         `| ${cell(r.source)} | ${cell(r.scope)} | ${cell(r.train)} | ${cell(r.search)} | ${cell(r.grounding)} | ${cell(r.maturity)} | ${cell(r.honoredBy)} |`,
       );
     }
+  }
+  // #58 F58: per-token x URL bot-wall status table from structured rows
+  // (never details.table, which the sanitizer caps at 2000 chars).
+  const botWallDetails = allIssues
+    .map((i) => i.evidence.details)
+    .find(isAiBotWallDetails) as AiBotWallDetails | undefined;
+  if (botWallDetails !== undefined) {
+    lines.push('', '### AI bot wall', '', '| Token | URL | HTTP | Size vs baseline | Challenge | 402 | Robots |', '|---|---|---|---|---|---|---|');
+    for (const r of botWallDetails.tableRows) {
+      lines.push(
+        `| ${mdInline(r.token)} | ${mdInline(r.url)} | ${mdInline(r.http)} | ${mdInline(r.size)} | ${mdInline(r.challenge)} | ${mdInline(r.payment)} | ${mdInline(r.robots)} |`,
+      );
+    }
+    if (botWallDetails.caveat !== undefined) lines.push('', mdInline(botWallDetails.caveat));
   }
   return `${lines.join('\n')}\n`;
 };

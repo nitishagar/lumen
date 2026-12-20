@@ -46,6 +46,13 @@ export interface FetchCallInit extends RequestInit {
    * still followed and SSRF-checked. Default `false`: retry-then-throw.
    */
   observeStatus?: boolean;
+  /**
+   * F58: when `false`, a 3xx response is returned unfollowed from the first
+   * hop (Location exposed; no redirect target is requested). SSRF/scheme
+   * validation of the requested URL still runs before transport and default
+   * `true` behaviour is unchanged. Stripped before the transport call.
+   */
+  followRedirects?: boolean;
 }
 
 export interface Fetcher {
@@ -108,10 +115,11 @@ const defaultSleep = (ms: number): Promise<void> =>
  * field names here only.
  */
 const stripCallFields = (init: FetchCallInit): RequestInit => {
-  const { timeoutMs: _perCallTimeout, probeToken: _probeToken, observeStatus: _observeStatus, ...transportInit } = init;
+  const { timeoutMs: _perCallTimeout, probeToken: _probeToken, observeStatus: _observeStatus, followRedirects: _followRedirects, ...transportInit } = init;
   void _perCallTimeout;
   void _probeToken;
   void _observeStatus;
+  void _followRedirects;
   return transportInit;
 };
 
@@ -195,7 +203,13 @@ export const createFetcher = (opts: FetcherOptions = {}): Fetcher => {
     const probeToken = (init as FetchCallInit).probeToken;
     headers.set('user-agent', probeToken === undefined ? USER_AGENT : buildProbeUserAgent(probeToken));
     const transportInit = stripCallFields(init as FetchCallInit);
-    const composedInit: RequestInit = { ...transportInit, method, headers, signal: controller.signal };
+    const composedInit: RequestInit = {
+      ...transportInit,
+      method,
+      headers,
+      signal: controller.signal,
+      ...((init as FetchCallInit).followRedirects === false ? { redirect: 'manual' as const } : {}),
+    };
 
     try {
       const racers: Promise<Response | never>[] = [delegate(url, composedInit), timeoutPromise];
@@ -316,6 +330,7 @@ export const createFetcher = (opts: FetcherOptions = {}): Fetcher => {
       const res = await attemptWithRetries(current, method, perHopInit, signal, attemptTimeoutMs);
 
       if (!isRedirectStatus(res.status)) return res;
+      if ((init as FetchCallInit).followRedirects === false) return res;
       const location = res.headers.get('location');
       if (location === null) return res; // 3xx without Location: treated as final
 
