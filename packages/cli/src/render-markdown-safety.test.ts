@@ -4,6 +4,8 @@
  * baseline URLs) plus human --verbose bot-wall table with 402 price.
  */
 import { describe, expect, it } from 'vitest';
+import { load } from 'cheerio';
+import { markdownToHtml } from 'satteri';
 import type { Issue, SiteAuditReport } from '@lumen-seo/core';
 import { renderMarkdown } from './render/markdown.js';
 import { humanSummary } from './cmd/audit.js';
@@ -75,6 +77,7 @@ const report = (over: Partial<SiteAuditReport> = {}): SiteAuditReport => ({
         affectedPages: 1,
         sampleUrls: ['https://example.com/'],
         fixHint: HOSTILE,
+        helpUrl: 'https://nitishagar.github.io/lumen/docs/rules-reference/#ai-bot-wall',
       },
     ],
   },
@@ -85,20 +88,36 @@ const report = (over: Partial<SiteAuditReport> = {}): SiteAuditReport => ({
   ...over,
 });
 
-describe('review2: Markdown renderer neutralises hostile site-derived text everywhere', () => {
-  it('bot-wall table, per-group findings, site-level findings and top-rule fixes are inert but readable', () => {
+describe('review2/review3: Markdown renderer neutralises hostile site-derived text everywhere', () => {
+  it('parsed GFM output has no deceptive links, images, HTML, or site-derived code/emphasis formatting', () => {
     const siteIssue = issue('markdown-negotiation', HOSTILE);
     const md = renderMarkdown(report({ siteIssues: [siteIssue] }));
-    expect(md).toContain('USD 0.01');
-    expect(md).not.toContain('<script>');
-    expect(md).not.toContain('[link](https://evil.example)');
-    expect(md).not.toContain('`code`');
-    expect(md).not.toContain('*em*');
-    expect(md).not.toContain('_em2_');
-    expect(md).not.toContain('~strike~');
-    expect(md).not.toContain('![img]');
-    expect(md).not.toContain('https://evil.example');
-    // Still renders the legitimate lumen error/link structures.
+    const { html } = markdownToHtml(md, { features: { gfm: true, smartPunctuation: false } });
+    const $ = load(html);
+    expect($('script').length).toBe(0);
+    expect($('img').length).toBe(0);
+    expect($('em').length).toBe(0);
+    expect($('del').length).toBe(0);
+    for (const el of $('code, strong').toArray()) {
+      expect($(el).text()).not.toContain('code');
+      expect($(el).text()).not.toContain('em');
+    }
+    // Bare URLs/emails with their true destination are acceptable; deceptive
+    // link text is not. Lumen-built docs links are exempt and still work.
+    const docsLink = $('a[href="https://nitishagar.github.io/lumen/docs/rules-reference/#ai-bot-wall"]');
+    expect(docsLink.length).toBeGreaterThan(0);
+    for (const el of $('a').toArray()) {
+      const href = $(el).attr('href') ?? '';
+      if (href.startsWith('https://nitishagar.github.io/lumen/')) continue;
+      const visible = $(el).text().trim();
+      const ok =
+        visible === href ||
+        visible === href.replace(/^mailto:/, '') ||
+        href === `http://${visible}` ||
+        href === `https://${visible}`;
+      expect(ok, `deceptive link "${visible}" -> "${href}"`).toBe(true);
+    }
+    expect($('body').text()).toContain('USD 0.01');
     expect(md).toContain('### AI bot wall');
     expect(md).toContain('### Site-level findings');
     expect(md).toContain('#### Access');

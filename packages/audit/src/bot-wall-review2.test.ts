@@ -124,7 +124,8 @@ describe('review2: long malformed crawler-price keeps the paywall conclusion', (
     expect(table).not.toContain('[m](https://evil.example)');
     expect(table).not.toContain('`x`');
     expect(table).not.toContain('*em*');
-    expect(table).not.toContain('https://example.com/');
+    expect(table).toContain('&lt;token&gt;');
+    expect(table).not.toContain('<token>');
   });
 });
 

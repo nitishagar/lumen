@@ -18,7 +18,7 @@ export interface MarkdownOptions {
  * emphasis, and bare-URL autolinks are inert; ordinary text stays readable.
  */
 const mdInline = (s: string): string => {
-  let out = s
+  const out = s
     .replace(/\\/g, '\\\\')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -31,7 +31,6 @@ const mdInline = (s: string): string => {
     .replace(/\*/g, '&#42;')
     .replace(/_/g, '&#95;')
     .replace(/~/g, '&#126;');
-  out = out.replace(/\b(https?):\/\//gi, '$1&#58;//').replace(/\b(www)\./gi, '$1&#46;');
   return out;
 };
 

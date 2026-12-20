@@ -72,7 +72,7 @@ export const isAiBotWallDetails = (value: unknown): value is AiBotWallDetails =>
 
 /** Neutralise HTML + Markdown syntax in stored table strings (same rules as the CLI renderer). */
 const cell = (s: string): string => {
-  let out = s
+  const out = s
     .replace(/\\/g, '\\\\')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -85,7 +85,6 @@ const cell = (s: string): string => {
     .replace(/\*/g, '&#42;')
     .replace(/_/g, '&#95;')
     .replace(/~/g, '&#126;');
-  out = out.replace(/\b(https?):\/\//gi, '$1&#58;//').replace(/\b(www)\./gi, '$1&#46;');
   return out;
 };
 
@@ -275,26 +274,45 @@ const fitPaymentText = (r: BotWallRow, maxLen: number): string => {
 
 const compose402 = (r: BotWallRow, caveat: string): string => {
   const budget = findingBudget(caveat);
-  const minLen = Math.min(r.url.length, 4);
+  const minUrlLen = Math.min(r.url.length, 4);
+  const minTokenLen = Math.min(r.token.length, 8);
   let urlText = r.url;
+  let tokenText = r.token;
   let finding = '';
   for (;;) {
-    const prefix = `${urlText} answers ${r.token} with 402: `;
+    const prefix = `${urlText} answers ${tokenText} with 402: `;
     const paymentText = fitPaymentText(r, Math.max(0, budget - prefix.length));
     finding = `${prefix}${paymentText}`;
-    if (finding.length <= budget || urlText.length <= minLen) break;
+    if (finding.length <= budget) break;
     const over = finding.length - budget;
-    urlText = shortenMiddle(r.url, Math.max(minLen, urlText.length - over - 1));
+    if (urlText.length > minUrlLen) {
+      urlText = shortenMiddle(r.url, Math.max(minUrlLen, urlText.length - over - 1));
+      continue;
+    }
+    if (tokenText.length > minTokenLen) {
+      tokenText = shortenMiddle(r.token, Math.max(minTokenLen, tokenText.length - over - 1));
+      continue;
+    }
+    break;
   }
   return appendCaveat(finding, caveat);
 };
 
 const composePaywalled = (r: BotWallRow, infra: string, caveat: string): string => {
   const budget = findingBudget(caveat);
-  const prefix = `${infra} is paywalled for ${r.token} (`;
   const suffix = ') though robots allows it';
-  const paymentText = fitPaymentText(r, Math.max(0, budget - prefix.length - suffix.length));
-  return appendCaveat(`${prefix}${paymentText}${suffix}`, caveat);
+  const minTokenLen = Math.min(r.token.length, 8);
+  let tokenText = r.token;
+  let finding = '';
+  for (;;) {
+    const prefix = `${infra} is paywalled for ${tokenText} (`;
+    const paymentText = fitPaymentText(r, Math.max(0, budget - prefix.length - suffix.length));
+    finding = `${prefix}${paymentText}${suffix}`;
+    if (finding.length <= budget || tokenText.length <= minTokenLen) break;
+    const over = finding.length - budget;
+    tokenText = shortenMiddle(r.token, Math.max(minTokenLen, tokenText.length - over - 1));
+  }
+  return appendCaveat(finding, caveat);
 };
 
 /** Budget both the target URL and any Location so the honest phrase always fits. */
@@ -646,7 +664,7 @@ export const aiBotWall = (severity: Severity): SiteRule => ({
           `| ${cell(r.token)} | ${cell(r.url)} | ${cell(r.http)} | ${cell(r.size)} | ${cell(r.challenge)} | ${cell(r.payment)} | ${cell(r.robots)} |`,
       ),
       '',
-      evidenceCaveat,
+      cell(evidenceCaveat),
     ];
     const details: AiBotWallDetails = {
       kind: 'ai-bot-wall',

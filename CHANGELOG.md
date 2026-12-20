@@ -195,6 +195,15 @@ All notable changes to lumen are documented here. The format follows
   `rate_limited`/`fetch_error` skip and also gets the `bot-challenge` finding
   (ordinary 429/503 bodies without markers do not). The snapshot never enters
   logs, reports or messages.
+- **Baseline + Markdown follow-ups (#58 review3)**: `diffAgainstBaseline` now
+  counts findings on skipped pages (e.g. `bot-challenge` on a skipped 429/5xx)
+  as new/existing so `--baseline --fail-threshold warning` gates consistently,
+  while a stored entry on a skipped page with no current finding stays unknown,
+  never fixed; Markdown site-derived text keeps bare URLs/emails readable
+  (their visible text still matches the destination) while links with differing
+  visible text, images, HTML, code and emphasis remain inert; `details.table`
+  escapes the static caveat so `<token>` shows; and 64-character probe tokens
+  are shortened in paywall messages when needed while details keep them full.
 - **`--only` ignored on the real CLI path (#60)**: the Node composition
   dropped the scope's `only` tokens, so `--only` silently audited everything
   (even a bogus token reached the network). Unknown tokens now exit 2 before

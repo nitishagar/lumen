@@ -4,9 +4,9 @@
  * `topRules` payload, and (Bundle 5) the SARIF/Markdown renderers.
  *
  * Ranking: severity (error > warning > info) → affected pages descending →
- * ruleId ascending. P-Honest: `affectedPages` counts DISTINCT audited page
- * URLs only — skipped pages are never counted as affected (and never as
- * passing).
+ * ruleId ascending. P-Honest: `affectedPages` counts DISTINCT issue URLs,
+ * including skipped pages that carry a finding (e.g. `bot-challenge` on a
+ * skipped 429/5xx response); skipped pages with no findings never count.
  */
 import type { ByRuleGroup, Issue, PageReport, Severity } from '@lumen-seo/core';
 
