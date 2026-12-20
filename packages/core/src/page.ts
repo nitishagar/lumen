@@ -61,7 +61,7 @@ export interface ByRuleGroup {
   ruleId: string;
   /** Highest severity present in the group. */
   severity: Severity;
-  /** Distinct AUDITED page URLs affected (P-Honest: skipped pages never count). */
+  /** Distinct issue URLs affected, including skipped pages that carry a finding (skipped pages with no findings never count). */
   affectedPages: number;
   /** Up to 3 sample URLs, sorted. */
   sampleUrls: string[];

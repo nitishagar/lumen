@@ -10,8 +10,8 @@
  */
 import { countIssuesAtOrAbove, createPrivateScopePolicy, EXIT, FAIL_THRESHOLDS, MAX_PAGES_CEILING } from '@lumen-seo/core';
 import type { FailThreshold, SiteAuditReport, SsrfPolicy } from '@lumen-seo/core';
-import type { BaselineDiff, BaselineFile } from '@lumen-seo/audit';
-import { buildBaseline, DEPRECATED_CATEGORY_ALIASES, diffAgainstBaseline, isAiCrawlerMatrixDetails, isAiPolicySourcesDetails } from '@lumen-seo/audit';
+import type { AiBotWallDetails, BaselineDiff, BaselineFile } from '@lumen-seo/audit';
+import { buildBaseline, DEPRECATED_CATEGORY_ALIASES, diffAgainstBaseline, isAiBotWallDetails, isAiCrawlerMatrixDetails, isAiPolicySourcesDetails } from '@lumen-seo/audit';
 import { readBaseline, writeBaselineAtomic } from '../baseline.js';
 import { createGscProvider } from '@lumen-seo/providers/node';
 import { GSC_PACING } from '@lumen-seo/providers/node';
@@ -385,6 +385,18 @@ export const humanSummary = (report: SiteAuditReport, threshold: FailThreshold, 
         );
         if (r.wafNote !== undefined) lines.push(`      note: ${clean(r.wafNote, 220)}`);
       }
+    }
+    // #58 review2: per-token bot-wall table (including 402 prices) under --verbose.
+    const botWall = allIssues.map((i) => i.evidence.details).find(isAiBotWallDetails) as AiBotWallDetails | undefined;
+    if (botWall !== undefined) {
+      lines.push('  AI bot wall:');
+      lines.push('    token | url | http | size vs baseline | challenge | 402 | robots');
+      for (const r of botWall.tableRows) {
+        lines.push(
+          `    ${clean(r.token, 120)} | ${clean(r.url, 500)} | ${clean(r.http, 160)} | ${clean(r.size, 40)} | ${clean(r.challenge, 120)} | ${clean(r.payment, 2000)} | ${clean(r.robots, 40)}`,
+        );
+      }
+      if (botWall.caveat !== undefined) lines.push(`    ${clean(botWall.caveat, 300)}`);
     }
   }
   if (o.diff !== undefined) {

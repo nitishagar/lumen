@@ -16,6 +16,8 @@
  */
 import {
   AbortedError,
+  attachFinalResponseSnapshot,
+  captureFinalResponseSnapshot,
   RedirectError,
   RetryExhaustedError,
 } from '@lumen-seo/core';
@@ -217,11 +219,14 @@ export class FakeFetcher implements Fetcher {
     if (res.status === 429 || res.status >= 500) {
       if (route.passStatus !== true) {
         // core's fetcher throws the post-retry terminal outcome for retryable GET statuses
-        throw new RetryExhaustedError(`request to ${url.href} still failing with status ${res.status}`, {
+        const err = new RetryExhaustedError(`request to ${url.href} still failing with status ${res.status}`, {
           attempts: 1,
           status: res.status,
           label: 'audit',
         });
+        const snapshot = await captureFinalResponseSnapshot(res);
+        if (snapshot !== undefined) attachFinalResponseSnapshot(err, snapshot);
+        throw err;
       }
     }
     return res;

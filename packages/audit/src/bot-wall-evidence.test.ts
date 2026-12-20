@@ -2,8 +2,9 @@
  * #58 stage 4 phase 1: probe evidence collection. Direct collector tests
  * plus runSiteAudit wiring tests (probe gating, log partition).
  */
-import { describe, expect, it } from 'vitest';
-import { TimeoutError } from '@lumen-seo/core';
+import { describe, expect, it, vi } from 'vitest';
+import { TimeoutError, createFetcher } from '@lumen-seo/core';
+import type { Fetcher } from '@lumen-seo/core';
 import { RateLimiter } from './crawl/rate-limiter.js';
 import {
   BOT_WALL_CAVEAT,
@@ -90,7 +91,7 @@ describe('DEFAULT_PROBE_TOKENS', () => {
 });
 
 describe('collectBotWallEvidence targets and tokens (I4/I13)', () => {
-  it('targets are the seed, /robots.txt, /llms.txt plus ≤3 template pages', async () => {
+  it('targets are the seed, /robots.txt, /llms.txt plus ≤2 template pages (review1 hop headroom)', async () => {
     const { promise } = collect(pages(SEED_KEY, `${ORIGIN}/a`, `${ORIGIN}/b`, `${ORIGIN}/c`, `${ORIGIN}/d`), {
       [SEED_KEY]: htmlRoute('seed'),
       [`${ORIGIN}/robots.txt`]: { status: 200, contentType: 'text/plain', body: 'User-agent: *\nAllow: /\n' },
@@ -109,13 +110,12 @@ describe('collectBotWallEvidence targets and tokens (I4/I13)', () => {
       `${ORIGIN}/llms.txt`,
       `${ORIGIN}/a`,
       `${ORIGIN}/b`,
-      `${ORIGIN}/c`,
     ]);
     expect(ev.tokens).toEqual([{ token: 'GPTBot', known: true }]);
     expect(ev.caveat).toBe(BOT_WALL_CAVEAT);
   });
 
-  it('8 tokens × 6 targets costs exactly 54 requests (no truncation)', async () => {
+  it('8 default tokens × 5 targets costs 45 requests (no truncation; 9 requests left for redirect hops)', async () => {
     const { fetcher, warnings, promise } = collect(pages(SEED_KEY, `${ORIGIN}/a`, `${ORIGIN}/b`, `${ORIGIN}/c`), {
       [SEED_KEY]: htmlRoute('seed'),
       [`${ORIGIN}/robots.txt`]: { status: 200, contentType: 'text/plain', body: 'x' },
@@ -126,7 +126,7 @@ describe('collectBotWallEvidence targets and tokens (I4/I13)', () => {
     });
     const ev = await promise;
     expect(ev.status).toBe('ok');
-    expect(fetcher.log).toHaveLength(54);
+    expect(fetcher.log).toHaveLength(45);
     expect(warnings).toEqual([]);
     expect(PROBE_REQUEST_CAP).toBe(54);
   });
@@ -144,9 +144,9 @@ describe('collectBotWallEvidence targets and tokens (I4/I13)', () => {
     const ev = await promise;
     expect(ev.status).toBe('ok');
     if (ev.status !== 'ok') return;
-    expect(ev.tokens).toHaveLength(8);
+    expect(ev.tokens).toHaveLength(9);
     expect(fetcher.log.length).toBeLessThanOrEqual(54);
-    expect(warnings).toEqual(['bot_wall_probe_truncated:12']);
+    expect(warnings).toEqual(['bot_wall_probe_truncated:11']);
   });
 
   it('duplicates dedupe in order; unknown-but-valid tokens are allowed with known:false', async () => {
@@ -230,7 +230,8 @@ describe('collectBotWallEvidence isolation and bounds (I4/I6/I12)', () => {
   });
 
   it('a reached phase deadline marks the remaining rows skipped:deadline', async () => {
-    // now() jumps 50 s per call: start + 2 requests fit, the rest do not.
+    // now() jumps 24 s per collector call (top check + post-wait check):
+    // start + 2 requests fit, the rest do not.
     let calls = 0;
     const fetcher = new FakeFetcher({
       [SEED_KEY]: htmlRoute('seed'),
@@ -238,7 +239,7 @@ describe('collectBotWallEvidence isolation and bounds (I4/I6/I12)', () => {
       [`${ORIGIN}/llms.txt`]: htmlRoute('llms'),
     });
     const deps = makeTestDeps(fetcher);
-    const jumpingDeps = { ...deps, now: () => (calls += 1) * 50_000 };
+    const jumpingDeps = { ...deps, now: () => (calls += 1) * 24_000 };
     const promise = collectBotWallEvidence({
       seed: SEED,
       pages: pages(SEED_KEY),
@@ -452,5 +453,216 @@ describe('probe wiring through runSiteAudit (I1/I3/I11)', () => {
       const ok = c.url === SEED_KEY || c.url === `${ORIGIN}/robots.txt` || c.url === `${ORIGIN}/llms.txt` || pageUrls.has(c.url);
       expect(ok, c.url).toBe(true);
     }
+  });
+});
+
+
+describe('collectBotWallEvidence gap regressions (cap, fragment, body timeout)', () => {
+  it('a seed with a #fragment matches the normalized crawled seed key and probes normally', async () => {
+    const { fetcher, promise } = collect(pages(SEED_KEY), {
+      [SEED_KEY]: htmlRoute('seed'),
+      [`${ORIGIN}/robots.txt`]: { status: 200, contentType: 'text/plain', body: 'User-agent: *\nAllow: /\n' },
+      [`${ORIGIN}/llms.txt`]: { status: 404, body: '' },
+    }, { seed: new URL(`${ORIGIN}/#frag`), tokens: ['GPTBot'] });
+    const ev = await promise;
+    expect(ev.status).toBe('ok');
+    if (ev.status !== 'ok') return;
+    expect(ev.targets[0]).toBe(SEED_KEY);
+    expect(fetcher.log.some((c) => c.init?.probeToken === 'GPTBot')).toBe(true);
+  });
+
+  it('a token-only redirect is observed unfollowed: one transport call per planned request, Location recorded, cap <= 54', async () => {
+    let calls = 0;
+    let movedRequests = 0;
+    const delegate = async (url: URL, init?: RequestInit): Promise<Response> => {
+      calls += 1;
+      const path = url.pathname;
+      if (path === '/moved') {
+        movedRequests += 1;
+        return new Response('should not be fetched', { status: 200 });
+      }
+      const ua = new Headers(init?.headers).get('user-agent') ?? '';
+      if (ua.includes('probe=')) {
+        return new Response('', { status: 302, headers: { location: '/moved' } });
+      }
+      if (path === '/llms.txt') return new Response('', { status: 404 });
+      return new Response('ok', { status: 200 });
+    };
+    const fetcher = createFetcher({ delegate });
+    const deps = makeTestDeps(fetcher);
+    let turns = 0;
+    const limiter = { waitForTurn: async () => { turns += 1; } } as unknown as RateLimiter;
+    const ev = await collectBotWallEvidence({
+      seed: SEED,
+      pages: pages(SEED_KEY, `${ORIGIN}/a`, `${ORIGIN}/b`, `${ORIGIN}/c`, `${ORIGIN}/d`),
+      tokens: undefined,
+      deps,
+      limiter,
+      signal: undefined,
+      stop: 'completed',
+      onWarning: () => {},
+    });
+    expect(ev.status).toBe('ok');
+    if (ev.status !== 'ok') return;
+    expect(calls).toBe(45); // 5 targets × (8 tokens + baseline); tokens never follow /moved
+    expect(calls).toBeLessThanOrEqual(54);
+    expect(turns).toBe(45);
+    expect(movedRequests).toBe(0);
+    const seedRow = ev.rows.find((r) => r.url === SEED_KEY)!;
+    expect(seedRow.status).toBe(302);
+    expect(seedRow.location).toBe('/moved');
+  });
+
+  it('the 5 s timeout covers a slow-drip body read and records TimeoutError rows', async () => {
+    vi.useFakeTimers();
+    try {
+      const enc = new TextEncoder();
+      const hangingBody = (): Response =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(enc.encode('<html>partial'));
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'text/html' } },
+        );
+      const fetcher: Fetcher = { fetch: async () => hangingBody() };
+      const deps = makeTestDeps(fetcher);
+      const promise = collectBotWallEvidence({
+        seed: SEED,
+        pages: pages(SEED_KEY),
+        tokens: ['GPTBot'],
+        deps,
+        limiter: new RateLimiter(deps, 0),
+        signal: undefined,
+        stop: 'completed',
+        onWarning: () => {},
+      });
+      await vi.advanceTimersByTimeAsync(60_000);
+      const ev = await promise;
+      expect(ev.status).toBe('ok');
+      if (ev.status !== 'ok') return;
+      const all = [...ev.baselines, ...ev.rows];
+      expect(all.length).toBeGreaterThan(0);
+      expect(all.every((r) => r.status === null && r.error === 'TimeoutError')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a slow-drip body cannot hold the phase past its deadline: request timeout is capped by remaining budget', async () => {
+    vi.useFakeTimers();
+    try {
+      const hangingBody = (): Response =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('x'));
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'text/html' } },
+        );
+      const fetcher: Fetcher = { fetch: async () => hangingBody() };
+      const base = makeTestDeps(fetcher);
+      // startMs=0; loop check and post-limiter check=119_900 (100 ms left);
+      // the 100 ms request budget cuts the body read short (deadline skip);
+      // the next loop check=120_100 -> the rest are deadline-skipped.
+      let nowCalls = 0;
+      const deps = {
+        ...base,
+        now: () => {
+          nowCalls += 1;
+          if (nowCalls === 1) return 0;
+          if (nowCalls <= 3) return 119_900;
+          return 120_100;
+        },
+      };
+      const limiter = { waitForTurn: async () => {} } as unknown as RateLimiter;
+      const promise = collectBotWallEvidence({
+        seed: SEED,
+        pages: pages(SEED_KEY),
+        tokens: ['GPTBot'],
+        deps,
+        limiter,
+        signal: undefined,
+        stop: 'completed',
+        onWarning: () => {},
+      });
+      await vi.advanceTimersByTimeAsync(250);
+      const ev = await promise;
+      expect(ev.status).toBe('ok');
+      if (ev.status !== 'ok') return;
+      const all = [...ev.baselines, ...ev.rows];
+      expect(all.every((r) => r.skipped === 'deadline')).toBe(true); // budget-cut slow body is not a timeout/wall claim
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a limiter wait that crosses the phase deadline starts no request and marks all rows deadline', async () => {
+    let clock = 0;
+    let seenDeadline: number | undefined;
+    const fetcher: Fetcher = {
+      fetch: async () => {
+        throw new Error('should not fetch past deadline');
+      },
+    };
+    const base = makeTestDeps(fetcher);
+    const deps = { ...base, now: () => clock };
+    const limiter = {
+      waitForTurn: async (_host: string, _signal?: AbortSignal, deadlineMs?: number) => {
+        seenDeadline = deadlineMs;
+        clock = 125_000;
+      },
+    } as unknown as RateLimiter;
+    const ev = await collectBotWallEvidence({
+      seed: SEED,
+      pages: pages(SEED_KEY),
+      tokens: ['GPTBot'],
+      deps,
+      limiter,
+      signal: undefined,
+      stop: 'completed',
+      onWarning: () => {},
+    });
+    expect(seenDeadline).toBe(120_000);
+    expect(ev.status).toBe('ok');
+    if (ev.status !== 'ok') return;
+    const all = [...ev.baselines, ...ev.rows];
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.every((r) => r.skipped === 'deadline')).toBe(true);
+  });
+});
+
+describe('probe wiring with seed fragments through runSiteAudit', () => {
+  it('a seed URL with #frag probes and never reports seed_failed', async () => {
+    const fetcher = new FakeFetcher({
+      [`${ORIGIN}/robots.txt`]: { status: 200, contentType: 'text/plain', body: 'User-agent: *\nAllow: /\n' },
+      [`${ORIGIN}/`]: [
+        { whenProbe: 'GPTBot', status: 403, contentType: 'text/html', body: 'walled' },
+        { status: 200, contentType: 'text/html', body: '<!doctype html><html><head><title>T</title></head><body><p>hi</p></body></html>' },
+      ],
+      [`${ORIGIN}/llms.txt`]: { status: 404, body: '' },
+    });
+    const report = await runSiteAudit(new URL(`${ORIGIN}/#frag`), { probeAgents: { tokens: ['GPTBot'] } }, makeTestDeps(fetcher));
+    const msgs = report.pages.flatMap((p) => p.issues).filter((i) => i.ruleId === 'ai-bot-wall').map((i) => i.message);
+    expect(msgs.some((m) => m.includes('seed page was not crawled'))).toBe(false);
+    expect(fetcher.log.some((c) => c.init?.probeToken === 'GPTBot')).toBe(true);
+  });
+});
+
+
+describe('collectBotWallEvidence F58 edge records', () => {
+  it('a non-3xx response Location header is not stored as a redirect location', async () => {
+    const { promise } = collect(pages(SEED_KEY), {
+      [SEED_KEY]: { status: 200, contentType: 'text/html', headers: { location: '/elsewhere' }, body: 'ok' },
+      [`${ORIGIN}/robots.txt`]: { status: 200, contentType: 'text/plain', body: 'x' },
+      [`${ORIGIN}/llms.txt`]: { status: 404, body: '' },
+    }, { tokens: ['GPTBot'] });
+    const ev = await promise;
+    expect(ev.status).toBe('ok');
+    if (ev.status !== 'ok') return;
+    const seedRow = ev.rows.find((r) => r.url === SEED_KEY)!;
+    expect(seedRow.location).toBeUndefined();
   });
 });

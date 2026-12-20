@@ -30,6 +30,10 @@ export type { AiCrawlerMatrixDetails, AiCrawlerMatrixRow } from './rules/ai-sear
 export { isAiPolicySourcesDetails } from './rules/ai-policy.js';
 export type { AiPolicySourceRow, AiPolicySourcesDetails, PolicyMaturity } from './rules/ai-policy.js';
 
+/** ai-bot-wall structured table evidence (#58 F58) — the CLI renderers read this. */
+export { isAiBotWallDetails } from './rules/ai-bot-wall.js';
+export type { AiBotWallDetails, AiBotWallTableRow } from './rules/ai-bot-wall.js';
+
 /** Scorer (A7) and sanitizers (I13) — exported for P4 consumers and reuse. */
 export { WEIGHT, scorePage, scoreReport } from './report/score.js';
 export { sanitizeIssue, sanitizeJson, sanitizeText } from './report/sanitize.js';

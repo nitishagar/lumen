@@ -10,8 +10,8 @@ All notable changes to lumen are documented here. The format follows
 
 - **AI bot-wall probe rule (#58 stage 4)**: the new `agents`/`access`
   site rule `ai-bot-wall` judges the stage-3 probe evidence. With
-  `--probe-agents` (up to 16 tokens), the seed plus up to 5 same-origin
-  targets are re-requested once per AI bot user-agent plus a plain-UA
+  `--probe-agents` (up to 16 tokens), the seed, robots.txt, llms.txt and up
+  to 2 same-origin template pages (max 5 targets) are re-requested once per AI bot user-agent plus a plain-UA
   baseline (max 54 probe requests, paced, 120 s phase budget); the rule
   warns when a robots-allowed bot is walled in practice (HTTP 403/429,
   vendor challenge, or a decoded paywall signal — `PAYMENT-REQUIRED` /
@@ -156,6 +156,54 @@ All notable changes to lumen are documented here. The format follows
   `crawl.llmsTxtLinkCap` budget with the root file (link request bounds are
   documented as up to 2 requests per unique target). Redirect targets are
   recorded in `redirectLocation` and shown as an info note.
+- **AI bot-wall probe gaps (#58)**: probe and baseline requests use an
+  additive `followRedirects: false` fetch option (3xx returned unfollowed with
+  `Location` recorded) so token redirects are observed without fetching their
+  target; baseline redirects are instead resolved hop by hop within the same
+  host / http→https / apex↔www scope, paced and counted against the 54-request
+  cap (up to 2 template pages keeps 5 targets so the default 8 tokens leave
+  headroom, and trailing rows skip visibly as `skipped:cap` if still needed),
+  while offsite/hop-cap baseline redirects are reported honestly as not probed.
+  The 5 s per-probe timeout covers the body read and is capped by the
+  remaining 120 s phase budget plus limiter wait; same baseline/token redirects
+  (query ignored) are never a block; when the normal UA receives the same block
+  the rule reports that nothing bot-specific can be concluded instead of blaming
+  the token; a token connection reset/timeout while the baseline succeeds is a
+  possible-block warning (local/config errors excluded); unavailable robots.txt
+  bodies are reported as unknown, never “robots allows”; x402 402 findings
+  report scheme, network, amount and asset with a depth-safe flattened JSON
+  shape surviving the sanitizer cap, keeping payTo/timeout in details/table;
+  every `ai-bot-wall` finding carries its finding first and truthful identity
+  caveat last inside the 300-char stored-message cap (long URLs shortened in the
+  middle, price values never cut; `fixHint` carries unbundled advice) including
+  not-requested/not-checked findings; seed URLs with a `#fragment` match the
+  normalized key; Markdown/HTML reports render the per-token × URL table from
+  structured rows (including top-level `siteIssues`) with format-specific
+  escaping, and #64's per-group Markdown findings plus all site-derived
+  Markdown cells now neutralise HTML, pipes, newlines, backticks, brackets,
+  images, emphasis and bare-URL autolinks (including the stored `details.table`
+  string); `--format human --verbose` prints the per-token bot-wall table with
+  payment details, the summary counts planned and deadline-skipped targets,
+  and overlong malformed `crawler-price` values shorten instead of cutting the
+  paywall conclusion.
+- **Normal-crawl 429/5xx challenges (#58 AC6)**: the core fetcher now
+  attaches an additive, 64 KiB-capped, non-enumerable final-response snapshot
+  (status, headers of interest, body prefix) to `RetryExhaustedError` and
+  `RetryAfterCapError` without changing retry counts, pacing, thrown types or
+  error messages; `fetchPage` runs the versioned challenge detector on that
+  snapshot so a 429/5xx challenge on the seed or an inner page keeps its
+  `rate_limited`/`fetch_error` skip and also gets the `bot-challenge` finding
+  (ordinary 429/503 bodies without markers do not). The snapshot never enters
+  logs, reports or messages.
+- **Baseline + Markdown follow-ups (#58 review3)**: `diffAgainstBaseline` now
+  counts findings on skipped pages (e.g. `bot-challenge` on a skipped 429/5xx)
+  as new/existing so `--baseline --fail-threshold warning` gates consistently,
+  while a stored entry on a skipped page with no current finding stays unknown,
+  never fixed; Markdown site-derived text keeps bare URLs/emails readable
+  (their visible text still matches the destination) while links with differing
+  visible text, images, HTML, code and emphasis remain inert; `details.table`
+  escapes the static caveat so `<token>` shows; and 64-character probe tokens
+  are shortened in paywall messages when needed while details keep them full.
 - **`--only` ignored on the real CLI path (#60)**: the Node composition
   dropped the scope's `only` tokens, so `--only` silently audited everything
   (even a bogus token reached the network). Unknown tokens now exit 2 before

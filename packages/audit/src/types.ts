@@ -10,7 +10,7 @@ import { LumenError } from '@lumen-seo/core';
 import type { AuditRule, ChallengeDetection, CrawlBudgets, Fetcher, Issue, Severity } from '@lumen-seo/core';
 import type { AiPageSignals } from './rules/ai-signals.js';
 import type { TdmrepEvidence } from './tdmrep.js';
-import type { CrawlerPrice, DecodePaymentRequiredResult } from './crawl/x402.js';
+import type { CrawlerPrice, PaymentRequiredReason } from './crawl/x402.js';
 
 /** Exactly one terminal state per run (A5). */
 export type StopReason = 'completed' | 'aborted' | 'time_budget' | 'page_budget';
@@ -234,12 +234,34 @@ export interface BotWallHeaders {
   readonly server: string | null;
 }
 
+/**
+ * #58 F58: flattened x402 v2 details (report-only — never pays, I8).
+ * Scalar fields only so every value survives the report sanitizer's depth-5
+ * cap without raising the global cap; `offers` keeps every accept in one
+ * compact string when the response offers more than one.
+ */
+export interface BotWallX402 {
+  readonly ok: boolean;
+  readonly reason?: PaymentRequiredReason;
+  readonly version?: number;
+  readonly scheme?: string;
+  readonly network?: string;
+  readonly amount?: string;
+  readonly asset?: string;
+  readonly payTo?: string;
+  readonly maxTimeoutSeconds?: number;
+  readonly acceptsCount?: number;
+  readonly offers?: string;
+}
+
 /** #58 stage 4: decoded payment signals (report-only — never pays, I8). */
 export interface BotWallPayment {
   readonly crawlerPrice?: CrawlerPrice;
   /** The raw header when present but malformed (reported, never thrown). */
   readonly crawlerPriceRaw?: string;
-  readonly x402?: DecodePaymentRequiredResult;
+  readonly x402?: BotWallX402;
+  /** F58 review1: compact per-offer message lines (scheme/network/amount/asset only; no payTo). */
+  readonly x402Summaries?: readonly string[];
 }
 
 /** #58 stage 4: one probe/baseline response row (per token × target). */
@@ -253,7 +275,7 @@ export interface BotWallRow {
   readonly status: number | null;
   /** Error name when `status` is null due to a failure (never a skip). */
   readonly error?: string;
-  readonly skipped?: 'deadline' | 'rate_limited';
+  readonly skipped?: 'deadline' | 'rate_limited' | 'cap';
   readonly contentType: string | null;
   /** Prefix bytes read (≤ 64 KB) — see `truncated`. */
   readonly bytes: number;
@@ -262,10 +284,20 @@ export interface BotWallRow {
   readonly sizeRatio: number | null;
   readonly challenge?: ChallengeDetection;
   readonly payment?: BotWallPayment;
+  /** Location header when the response was a 3xx (F58: unfollowed probe/baseline). */
+  readonly location?: string | null;
   readonly headers: BotWallHeaders;
 }
 
 export type BotWallNotCheckedReason = 'aborted' | 'seed_failed' | 'no_targets' | 'no_tokens' | 'collect_failed';
+
+/** F58 review1: targets whose baseline redirect was not followed (honest "not probed"). */
+export interface BotWallTargetNotice {
+  readonly target: string;
+  readonly reason: 'redirect_elsewhere' | 'redirect_hop_cap' | 'redirect_loop';
+  readonly status: number | null;
+  readonly location: string | null;
+}
 
 /** #58 stage 4: agent-probe evidence for the `ai-bot-wall` site rule. */
 export interface BotWallEvidence {
@@ -275,6 +307,8 @@ export interface BotWallEvidence {
   readonly targets: readonly string[];
   readonly baselines: readonly BotWallRow[];
   readonly rows: readonly BotWallRow[];
+  /** Targets whose baseline redirect was not followed and were honestly not probed. */
+  readonly notices?: readonly BotWallTargetNotice[];
   /** The I5 identity caveat, appended to every finding and the table. */
   readonly caveat: string;
 }

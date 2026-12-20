@@ -4,12 +4,35 @@
  * `$GITHUB_STEP_SUMMARY`.
  */
 import type { BaselineDiff } from '@lumen-seo/audit';
-import { builtInRuleMetadata, isAiCrawlerMatrixDetails, isAiPolicySourcesDetails } from '@lumen-seo/audit';
+import { builtInRuleMetadata, isAiBotWallDetails, isAiCrawlerMatrixDetails, isAiPolicySourcesDetails } from '@lumen-seo/audit';
 import type { SiteAuditReport } from '@lumen-seo/core';
+import type { AiBotWallDetails } from '@lumen-seo/audit';
 
 export interface MarkdownOptions {
   baseline?: { path: string; diff: BaselineDiff };
 }
+
+/**
+ * ONE neutraliser for every site-derived value this renderer prints:
+ * HTML, pipes, newlines, backslashes, backticks, brackets (links/images),
+ * emphasis, and bare-URL autolinks are inert; ordinary text stays readable.
+ */
+const mdInline = (s: string): string => {
+  const out = s
+    .replace(/\\/g, '\\\\')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\r\n|\r|\n/g, ' ')
+    .replace(/\|/g, '\\|')
+    .replace(/`/g, '&#96;')
+    .replace(/\[/g, '&#91;')
+    .replace(/\]/g, '&#93;')
+    .replace(/\*/g, '&#42;')
+    .replace(/_/g, '&#95;')
+    .replace(/~/g, '&#126;');
+  return out;
+};
 
 export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {}): string => {
   const c = report.summary.countsBySeverity;
@@ -34,7 +57,7 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
     if (d.newIssues.length > 0) {
       lines.push('', '| severity | rule | page |', '|---|---|---|');
       for (const i of d.newIssues.slice(0, 10)) {
-        lines.push(`| ${i.severity} | \`${i.ruleId}\` | ${i.url ?? ''} |`);
+        lines.push(`| ${mdInline(i.severity)} | \`${mdInline(i.ruleId)}\` | ${mdInline(i.url ?? '')} |`);
       }
       if (d.newIssues.length > 10) lines.push(`| … | +${d.newIssues.length - 10} more | |`);
     }
@@ -43,19 +66,20 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
   if (groups.length > 0) {
     lines.push('', '### top rules', '', '| severity | rule | pages | fix |', '|---|---|---|---|');
     for (const g of groups.slice(0, 10)) {
-      const fix = (g.fixHint ?? 'no fix hint provided').replace(/\|/g, '\\|');
-      const rule = g.helpUrl !== undefined ? `[\`${g.ruleId}\`](${g.helpUrl})` : `\`${g.ruleId}\``;
-      lines.push(`| ${g.severity} | ${rule} | ${g.affectedPages} | ${fix} |`);
+      const fix = mdInline(g.fixHint ?? 'no fix hint provided');
+      const rule = g.helpUrl !== undefined ? `[\`${mdInline(g.ruleId)}\`](${g.helpUrl})` : `\`${mdInline(g.ruleId)}\``;
+      lines.push(`| ${mdInline(g.severity)} | ${rule} | ${g.affectedPages} | ${fix} |`);
     }
   }
   // #59 AC5: site-rule findings with no crawled page row (zero-page runs).
   const siteIssues = report.siteIssues ?? [];
   const allIssues = [...report.pages.flatMap((p) => p.issues), ...siteIssues];
   if (siteIssues.length > 0) {
-    const cell = (s: string): string => s.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
     lines.push('', '### Site-level findings', '', '| severity | rule | finding | fix |', '|---|---|---|---|');
     for (const i of siteIssues) {
-      lines.push(`| ${cell(i.severity)} | ${cell(i.ruleId)} | ${cell(i.message)} | ${cell(i.fixHint ?? '')} |`);
+      lines.push(
+        `| ${mdInline(i.severity)} | ${mdInline(i.ruleId)} | ${mdInline(i.message)} | ${mdInline(i.fixHint ?? '')} |`,
+      );
     }
   }
   // #60 I8: agent groups with spec maturity (older reports without agents render as before).
@@ -92,8 +116,10 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
         lines.push(g.total === 0 ? 'No agent rules ran in this group.' : 'No findings.');
       } else {
         for (const i of findings) {
-          const message = i.message.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
-          lines.push(`- **${i.severity}** \`${i.ruleId}\` ${maturityLabel(i.ruleId)} — ${message}${i.url !== undefined ? ` (${i.url})` : ''}`);
+          const message = mdInline(i.message);
+          lines.push(
+            `- **${i.severity}** \`${i.ruleId}\` ${maturityLabel(i.ruleId)} — ${message}${i.url !== undefined ? ` (${mdInline(i.url)})` : ''}`,
+          );
         }
       }
     }
@@ -104,7 +130,6 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
     .map((i) => i.evidence.details)
     .find(isAiCrawlerMatrixDetails);
   if (matrixDetails !== undefined) {
-    const cell = (s: string): string => s.replace(/\|/g, '\\|');
     lines.push('', '### AI-crawler matrix', '', '| Token | Vendor | Purpose | Allowed | Matched group | Obeys robots.txt |', '|---|---|---|---|---|---|');
     for (const r of matrixDetails.matrix) {
       const obeys =
@@ -112,13 +137,13 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
           ? `${r.obeysRobots} (${r.note}${r.ipListUrl !== undefined ? `; IP list: ${r.ipListUrl}` : ''})`
           : r.obeysRobots;
       lines.push(
-        `| ${cell(r.token)} | ${cell(r.vendor)} | ${cell(r.purpose)} | ${r.allowed ? 'allowed' : 'blocked'} | ${cell(r.matchedGroup)} | ${cell(obeys)} |`,
+        `| ${mdInline(r.token)} | ${mdInline(r.vendor)} | ${mdInline(r.purpose)} | ${r.allowed ? 'allowed' : 'blocked'} | ${mdInline(r.matchedGroup)} | ${mdInline(obeys)} |`,
       );
     }
     const wafRows = matrixDetails.matrix.filter((r) => r.wafNote !== undefined);
     if (wafRows.length > 0) {
       lines.push('', 'User-triggered fetchers:');
-      for (const r of wafRows) lines.push(`- ${cell(r.token)}: ${cell(r.wafNote ?? '')}`);
+      for (const r of wafRows) lines.push(`- ${mdInline(r.token)}: ${mdInline(r.wafNote ?? '')}`);
     }
   }
   // #56: the AI usage-sources table (older reports without details render as before).
@@ -126,13 +151,26 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
     .map((i) => i.evidence.details)
     .find(isAiPolicySourcesDetails);
   if (policyDetails !== undefined) {
-    const cell = (s: string): string => s.replace(/\|/g, '\\|');
     lines.push('', '### AI usage signals', '', '| Source | Scope | Training | Search | Grounding | Maturity | Honored by |', '|---|---|---|---|---|---|---|');
     for (const r of policyDetails.sources) {
       lines.push(
-        `| ${cell(r.source)} | ${cell(r.scope)} | ${cell(r.train)} | ${cell(r.search)} | ${cell(r.grounding)} | ${cell(r.maturity)} | ${cell(r.honoredBy)} |`,
+        `| ${mdInline(r.source)} | ${mdInline(r.scope)} | ${mdInline(r.train)} | ${mdInline(r.search)} | ${mdInline(r.grounding)} | ${mdInline(r.maturity)} | ${mdInline(r.honoredBy)} |`,
       );
     }
+  }
+  // #58 F58: per-token x URL bot-wall status table from structured rows
+  // (never details.table, which the sanitizer caps at 2000 chars).
+  const botWallDetails = allIssues
+    .map((i) => i.evidence.details)
+    .find(isAiBotWallDetails) as AiBotWallDetails | undefined;
+  if (botWallDetails !== undefined) {
+    lines.push('', '### AI bot wall', '', '| Token | URL | HTTP | Size vs baseline | Challenge | 402 | Robots |', '|---|---|---|---|---|---|---|');
+    for (const r of botWallDetails.tableRows) {
+      lines.push(
+        `| ${mdInline(r.token)} | ${mdInline(r.url)} | ${mdInline(r.http)} | ${mdInline(r.size)} | ${mdInline(r.challenge)} | ${mdInline(r.payment)} | ${mdInline(r.robots)} |`,
+      );
+    }
+    if (botWallDetails.caveat !== undefined) lines.push('', mdInline(botWallDetails.caveat));
   }
   return `${lines.join('\n')}\n`;
 };

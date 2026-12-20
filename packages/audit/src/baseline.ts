@@ -65,12 +65,13 @@ export const diffAgainstBaseline = (report: SiteAuditReport, baseline: BaselineF
   const newIssues: Issue[] = [];
   let existingCount = 0;
   const currentFps = new Set<string>();
-  // P-Honesty (FR-3): only FETCHED pages count as audited — a skipped page
-  // (robots-disallowed/non-html/oversized) has no evidence either way, so its
-  // baseline findings are unknown, never fixed.
+  // P-Honesty (FR-3): only FETCHED pages count as audited — a stored baseline
+  // finding on a skipped page with no current finding is unknown, never fixed.
+  // Current findings on skipped pages (e.g. bot-challenge on a skipped 429/5xx)
+  // still exist in this run, so they are existing or new, never unknown.
   const auditedUrls = new Set<string>();
-  for (const page of report.pages.filter((p) => p.skipped === undefined)) {
-    auditedUrls.add(normalizeKey(new URL(page.url)));
+  for (const page of report.pages) {
+    if (page.skipped === undefined) auditedUrls.add(normalizeKey(new URL(page.url)));
     for (const issue of page.issues) {
       const fp = fingerprintIssue(issue);
       currentFps.add(fp);
