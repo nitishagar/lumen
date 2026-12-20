@@ -63,6 +63,7 @@ describe('--json single-document contract via the real bin (E2)', () => {
     expect(byId.get('llms-txt')?.specs?.[0]?.maturity).toBe('proposal');
     expect(byId.get('ai-crawler-access')?.agentGroup).toBe('access');
     expect(byId.get('ai-crawler-access')?.gateDefault).toBe(true);
+    expect(byId.get('ai-policy-consistency')?.gateDefault).toBe(false);
     expect(byId.get('title-missing')?.agentGroup).toBeUndefined();
   });
 });

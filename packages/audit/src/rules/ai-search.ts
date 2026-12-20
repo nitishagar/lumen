@@ -34,6 +34,9 @@ export const LLMS_TXT_DISCLAIMER =
 /** Label carried by every row whose vendor says robots.txt may not apply (R5). */
 export const MAY_NOT_APPLY_LABEL = 'robots.txt may not apply';
 
+/** Neutral note for user-triggered fetchers whose vendor says robots.txt may not apply (#55 to-do 4). */
+export const USER_FETCH_WAF_NOTE = "robots.txt alone can't block these; if you need to enforce a policy, use a WAF with the vendor's IP list";
+
 /** One structured matrix row in `evidence.details` (R3). `line` is null when no rule decided. */
 export type AiCrawlerMatrixRow = {
   token: string;
@@ -45,6 +48,8 @@ export type AiCrawlerMatrixRow = {
   obeysRobots: AiAgentObeysRobots;
   note?: string;
   ipListUrl?: string;
+  /** #55 to-do 4: neutral WAF/IP-list note for user-triggered fetchers. */
+  wafNote?: string;
 };
 
 /** Structured matrix evidence: the full per-token matrix, provenance, and vendor sources. */
@@ -131,6 +136,9 @@ export const aiCrawlerAccess = (severity: Severity): SiteRule => ({
             ? { note: row.note }
             : {}),
         ...(e.ipListUrl !== undefined ? { ipListUrl: e.ipListUrl } : {}),
+        ...(e.purpose === 'user-fetch' && e.obeysRobots === 'partial'
+          ? { wafNote: e.ipListUrl !== undefined ? `${USER_FETCH_WAF_NOTE} (${e.ipListUrl})` : `${USER_FETCH_WAF_NOTE} (no vendor IP list URL documented)` }
+          : {}),
       };
     });
     const shared = byToken.get(SHARED_TRAINING_TOKEN);

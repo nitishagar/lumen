@@ -85,6 +85,42 @@ describe('extractAiSignals (#56 H-cases)', () => {
     expect(other?.meta?.aiSignals).toBeUndefined();
   });
 
+  it('#56 to-do 5: malformed Content-Usage response headers record problems instead of being dropped', () => {
+    const bad = signalsOf(HTML, { 'Content-Usage': 'train-ai=maybe' });
+    expect(bad.contentUsage).toEqual({ 'train-ai': 'unknown' });
+    expect(bad.signalProblems?.some((p) => p.source === 'Content-Usage header' && /train-ai/.test(p.message))).toBe(true);
+    const empty = signalsOf(HTML, { 'Content-Usage': '' });
+    expect(empty.signalProblems?.some((p) => p.source === 'Content-Usage header' && /no value|no readable/i.test(p.message))).toBe(true);
+    const bare = signalsOf(HTML, { 'Content-Usage': 'train-ai' });
+    expect(bare.contentUsage).toEqual({ 'train-ai': 'unknown' });
+    expect(bare.signalProblems?.some((p) => p.source === 'Content-Usage header' && /train-ai/.test(p.message))).toBe(true);
+  });
+
+  it('#56 to-do 5: unknown/experimental Content-Usage header categories are not mislabeled malformed', () => {
+    const future = signalsOf(HTML, { 'Content-Usage': 'train-genai=n' });
+    expect(future.contentUsage).toEqual({});
+    expect(future.signalProblems ?? []).toEqual([]);
+    const experimental = signalsOf(HTML, { 'Content-Usage': 'train-ai=y, use=reference' });
+    expect(experimental.contentUsage).toEqual({ 'train-ai': 'y' });
+    expect(experimental.signalProblems ?? []).toEqual([]);
+  });
+
+  it('#56 to-do 5: malformed Bing header and meta values record problems instead of being dropped', () => {
+    const header = signalsOf(HTML, { 'X-Robots-Tag': 'Bingbot: ai-training:maybe' });
+    expect(header.bingHeader).toEqual({});
+    expect(header.signalProblems?.some((p) => p.source === 'Bingbot X-Robots-Tag' && /ai-training/.test(p.message) && /maybe/.test(p.message))).toBe(true);
+
+    const groundingHeader = signalsOf(HTML, { 'X-Robots-Tag': 'Bingbot: ai-grounding:sometimes' });
+    expect(groundingHeader.signalProblems?.some((p) => p.source === 'Bingbot X-Robots-Tag' && /ai-grounding/.test(p.message) && /sometimes/.test(p.message))).toBe(true);
+
+    const meta = signalsOf('<html><head><meta name="Bingbot" content="ai-training:maybe"></head><body></body></html>');
+    expect(meta.bingMeta).toEqual({});
+    expect(meta.signalProblems?.some((p) => p.source === 'Bingbot meta' && /ai-training/.test(p.message) && /maybe/.test(p.message))).toBe(true);
+
+    const malformedMeta = signalsOf('<html><head><meta name="Bingbot" content="ai-training"></head><body></body></html>');
+    expect(malformedMeta.signalProblems?.some((p) => p.source === 'Bingbot meta')).toBe(true);
+  });
+
   it('H-robust: hostile headers/meta never throw, other agents ignored', () => {
     const s = signalsOf(
       '<html><head><meta name="robots" content=",,,"><script type="application/ld+json">[{oops}</script><meta name="tdm-reservation" content=""></head><body></body></html>',

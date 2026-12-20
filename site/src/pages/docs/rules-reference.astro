@@ -3,12 +3,35 @@ import DocsLayout from '../../layouts/DocsLayout.astro';
 import { u } from '../../utils/site';
 import locked from '../../data/locked-names.json';
 
+interface RuleSpecDoc {
+  readonly name: string;
+  readonly maturity: string;
+}
+
 interface Rule {
   readonly id: string;
   readonly severity: 'error' | 'warning' | 'info';
   readonly categories: readonly string[];
   readonly fires: string;
+  readonly agentGroup?: 'access' | 'understanding' | 'action' | 'commerce';
+  readonly specs?: readonly RuleSpecDoc[];
+  readonly maps?: { readonly lighthouse?: readonly string[]; readonly cloudflare?: readonly string[] };
+  readonly gateDefault?: boolean;
 }
+
+const specsText = (rule: Rule): string =>
+  rule.specs === undefined ? '—' : rule.specs.map((s) => `${s.name} [${s.maturity}]`).join(', ');
+const mapsText = (rule: Rule): string => {
+  if (rule.maps === undefined) return '—';
+  const parts: string[] = [];
+  if (rule.maps.lighthouse !== undefined) parts.push(`lighthouse: ${rule.maps.lighthouse.join(', ')}`);
+  if (rule.maps.cloudflare !== undefined) parts.push(`cloudflare: ${rule.maps.cloudflare.join(', ')}`);
+  return parts.length === 0 ? '—' : parts.join('; ');
+};
+const gateText = (rule: Rule): string => {
+  if (rule.agentGroup === undefined) return '—';
+  return rule.gateDefault === false ? 'no — opt in (gate.includeDraftSpecs)' : 'yes';
+};
 
 const rules: readonly Rule[] = [
   { id: 'title-missing', severity: 'error', categories: ['meta'], fires: 'no <title> or empty after trim' },
@@ -45,12 +68,12 @@ const rules: readonly Rule[] = [
   { id: 'security-headers', severity: 'info', categories: ['technical', 'integrity'], fires: 'on https: HSTS, X-Content-Type-Options, or CSP missing (presence only — not a security grade)' },
   { id: 'twitter-card-missing', severity: 'info', categories: ['social'], fires: 'twitter:card absent while Open Graph tags are present' },
   { id: 'thin-content', severity: 'info', categories: ['content', 'integrity'], fires: 'visible text below the word threshold (default 200 — the threshold used is in the message)' },
-  { id: 'ai-crawler-access', severity: 'info', categories: ['agents'], fires: 'always (site rule) — reports the robots.txt matrix for the versioned AI user-agent data file (34 tokens + the __usage_ai-training preference signal); full matrix in structured evidence, rendered as a table; never recommends a training policy' },
-  { id: 'llms-txt', severity: 'info', categories: ['agents'], fires: 'always (site rule) — judges /llms.txt against llmstxt.org v2.1 with line numbers, reports the Lighthouse llms-txt verdict in evidence, follows redirects like Lighthouse (the redirect target is recorded in redirectLocation and shown as an info note), warns on HTML catch-all / robots.txt-copy deployments, checks same-origin links across the root and top-3 subpath files within one shared crawl.llmsTxtLinkCap budget (default 50 unique targets, each up to 2 caller-level requests: HEAD then paced GET on 405; cross-origin needs crawl.checkExternal), and reports subpath coverage. Total caller-level requests: 1 root + ≤3 subpath file probes + ≤2 × cap link requests (the core fetcher may add retries and up to 5 redirect hops per request)' },
-  { id: 'content-in-raw-html', severity: 'warning', categories: ['agents'], fires: 'SPA-shell signature with few visible words in the server HTML (HEURISTIC — primary content probably needs JavaScript)' },
-  { id: 'ai-policy-consistency', severity: 'info', categories: ['agents'], fires: 'always (site rule) — tabulates every AI usage signal (robots groups, shared training token, Content-Signal, Content-Usage, Bing tags, TDMRep, page tokens, JSON-LD) and flags contradictions as warnings; never recommends a policy' },
-  { id: 'markdown-negotiation', severity: 'info', categories: ['agents'], fires: 'always (site rule) — probes Accept: text/markdown negotiation plus the advertised alternate or one .md guess on the seed + crawl.markdownProbeCap spread pages (default 5); warns on missing Vary, broken alternates, truncation and cache-unsafety' },
-  { id: 'ai-bot-wall', severity: 'warning', categories: ['agents'], fires: 'OPT-IN (--probe-agents): re-requests the seed + up to 5 targets with up to 16 AI bot user-agents plus a baseline; warns when a robots-allowed bot is walled (403/429/challenge/payment), and reports identical degraded copies; never gates without gate.includeDraftSpecs' },
+  { id: 'ai-crawler-access', severity: 'info', categories: ['agents'], fires: 'always (site rule) — reports the robots.txt matrix for the versioned AI user-agent data file (34 tokens + the __usage_ai-training preference signal); full matrix in structured evidence, rendered as a table; never recommends a training policy', agentGroup: 'access', specs: [{ name: 'RFC 9309', maturity: 'rfc' }, { name: 'draft-kelley-aipref-training-preference-signal', maturity: 'ietf-draft' }], maps: { cloudflare: ['AI bot rules in robots.txt'] }, gateDefault: true },
+  { id: 'llms-txt', severity: 'info', categories: ['agents'], fires: 'always (site rule) — judges /llms.txt against llmstxt.org v2.1 with line numbers, reports the Lighthouse llms-txt verdict in evidence, follows redirects like Lighthouse (the redirect target is recorded in redirectLocation and shown as an info note), warns on HTML catch-all / robots.txt-copy deployments, checks same-origin links across the root and top-3 subpath files within one shared crawl.llmsTxtLinkCap budget (default 50 unique targets, each up to 2 caller-level requests: HEAD then paced GET on 405; cross-origin needs crawl.checkExternal), and reports subpath coverage. Total caller-level requests: 1 root + ≤3 subpath file probes + ≤2 × cap link requests (the core fetcher may add retries and up to 5 redirect hops per request)', agentGroup: 'understanding', specs: [{ name: 'llms.txt', maturity: 'proposal' }], maps: { lighthouse: ['llms-txt'] }, gateDefault: false },
+  { id: 'content-in-raw-html', severity: 'warning', categories: ['agents'], fires: 'SPA-shell signature with few visible words in the server HTML (HEURISTIC — primary content probably needs JavaScript)', agentGroup: 'access', specs: [{ name: 'lumen heuristic: content in raw HTML', maturity: 'non-standard' }], gateDefault: true },
+  { id: 'ai-policy-consistency', severity: 'info', categories: ['agents'], fires: 'always (site rule) — tabulates every AI usage signal (robots groups, shared training token, Content-Signal, Content-Usage, Bing tags, TDMRep, page tokens, JSON-LD) and flags contradictions as warnings; never recommends a policy', agentGroup: 'access', specs: [{ name: 'Cloudflare Content Signals', maturity: 'vendor-convention' }, { name: 'draft-ietf-aipref-vocab', maturity: 'ietf-draft' }, { name: 'draft-ietf-aipref-attach', maturity: 'ietf-draft' }, { name: 'TDMRep', maturity: 'w3c-cg-draft' }, { name: 'Bing page-level AI controls', maturity: 'vendor-convention' }], maps: { cloudflare: ['Content Signals'] }, gateDefault: false },
+  { id: 'markdown-negotiation', severity: 'info', categories: ['agents'], fires: 'always (site rule) — probes Accept: text/markdown negotiation plus the advertised alternate or one .md guess on the seed + crawl.markdownProbeCap spread pages (default 5); warns on missing Vary, broken alternates, truncation and cache-unsafety', agentGroup: 'understanding', specs: [{ name: 'Cloudflare Markdown for Agents', maturity: 'vendor-convention' }, { name: 'llms.txt Markdown copies', maturity: 'proposal' }], maps: { cloudflare: ['Markdown for Agents'] }, gateDefault: false },
+  { id: 'ai-bot-wall', severity: 'warning', categories: ['agents'], fires: 'OPT-IN (--probe-agents): re-requests the seed + up to 5 targets with up to 16 AI bot user-agents plus a baseline; warns when a robots-allowed bot is walled (403/429/challenge/payment), and reports identical degraded copies; never gates without gate.includeDraftSpecs', agentGroup: 'access', specs: [{ name: 'RFC 9309', maturity: 'rfc' }, { name: 'Cloudflare Pay Per Crawl (crawler-price)', maturity: 'vendor-convention' }, { name: 'x402', maturity: 'vendor-convention' }], maps: { cloudflare: ['x402'] }, gateDefault: false },
 ];
 
 const sevBadge: Record<Rule['severity'], string> = {
@@ -122,7 +145,7 @@ const incompleteExample = `{
   <h2 id="rules">The 40 rules</h2>
   <table>
     <thead>
-      <tr><th scope="col">Rule id</th><th scope="col">Default</th><th scope="col">Categories</th><th scope="col">Fires when</th></tr>
+      <tr><th scope="col">Rule id</th><th scope="col">Default</th><th scope="col">Categories</th><th scope="col">Agent group</th><th scope="col">Specs</th><th scope="col">Maps</th><th scope="col">CI gate</th><th scope="col">Fires when</th></tr>
     </thead>
     <tbody>
       {rules.map((rule) => (
@@ -130,6 +153,10 @@ const incompleteExample = `{
           <td><code>{rule.id}</code></td>
           <td><span class={sevBadge[rule.severity]}>{rule.severity}</span></td>
           <td>{rule.categories.join(', ')}</td>
+          <td>{rule.agentGroup ?? '—'}</td>
+          <td>{specsText(rule)}</td>
+          <td>{mapsText(rule)}</td>
+          <td>{gateText(rule)}</td>
           <td>{rule.fires}</td>
         </tr>
       ))}
