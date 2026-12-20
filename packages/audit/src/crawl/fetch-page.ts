@@ -14,8 +14,17 @@
  * A raw 429 RESPONSE (only possible with a non-retrying fetcher) gets exactly
  * one audit-level retry honoring `Retry-After`, capped at 5 s.
  */
-import { AbortedError, RedirectError, RetryAfterCapError, RetryExhaustedError } from '@lumen-seo/core';
+import {
+  AbortedError,
+  captureFinalResponseSnapshot,
+  getFinalResponseSnapshot,
+  RedirectError,
+  RetryAfterCapError,
+  RetryExhaustedError,
+} from '@lumen-seo/core';
+import type { ChallengeDetection, FinalResponseSnapshot } from '@lumen-seo/core';
 import type { CrawlerDeps, SkipReason } from '../types.js';
+import { detectChallenge } from './challenge.js';
 import { retryAfterMsCapped } from './robots-policy.js';
 
 const PAGE_RETRY_AFTER_CAP_MS = 5_000;
@@ -25,7 +34,25 @@ export interface PageFetchOutcome {
   res?: Response;
   timingMs: number;
   skip?: SkipReason;
+  /** #58 review2: challenge detected on the final 429/5xx response of a skip. */
+  challenge?: ChallengeDetection;
 }
+
+
+const challengeFromSnapshot = (snapshot: FinalResponseSnapshot | undefined): ChallengeDetection | undefined => {
+  if (snapshot === undefined) return undefined;
+  return (
+    detectChallenge({
+      status: snapshot.status,
+      headers: new Headers(snapshot.headers),
+      bodyPrefix: snapshot.bodyPrefix,
+    }) ?? undefined
+  );
+};
+
+/** Detect a challenge on a final response that is about to be discarded as a skip. */
+const challengeFromResponse = async (res: Response): Promise<ChallengeDetection | undefined> =>
+  challengeFromSnapshot(await captureFinalResponseSnapshot(res));
 
 const classifyError = (e: unknown): SkipReason => {
   if (e instanceof RedirectError) {
@@ -50,7 +77,12 @@ export const fetchPage = async (url: URL, deps: CrawlerDeps, signal?: AbortSigna
     res = await deps.fetcher.fetch(url, { redirect: 'manual', signal });
   } catch (e) {
     if (isAbort(e)) throw new AbortedError('audit');
-    return { timingMs: deps.now() - t0, skip: classifyError(e) };
+    const challenge = challengeFromSnapshot(getFinalResponseSnapshot(e));
+    return {
+      timingMs: deps.now() - t0,
+      skip: classifyError(e),
+      ...(challenge === undefined ? {} : { challenge }),
+    };
   }
 
   if (res.status === 429) {
@@ -59,11 +91,17 @@ export const fetchPage = async (url: URL, deps: CrawlerDeps, signal?: AbortSigna
       await deps.delay(wait, signal);
       const retry = await deps.fetcher.fetch(url, { redirect: 'manual', signal });
       if (retry.status !== 429) return { res: retry, timingMs: deps.now() - t0 };
+      const challenge = await challengeFromResponse(retry);
+      return { timingMs: deps.now() - t0, skip: 'rate_limited', ...(challenge === undefined ? {} : { challenge }) };
     } catch (e) {
       if (isAbort(e)) throw new AbortedError('audit');
-      return { timingMs: deps.now() - t0, skip: classifyError(e) };
+      const challenge = challengeFromSnapshot(getFinalResponseSnapshot(e));
+      return {
+        timingMs: deps.now() - t0,
+        skip: classifyError(e),
+        ...(challenge === undefined ? {} : { challenge }),
+      };
     }
-    return { timingMs: deps.now() - t0, skip: 'rate_limited' };
   }
 
   return { res, timingMs: deps.now() - t0 };

@@ -151,7 +151,7 @@ export const crawl = async (o: CrawlOptions): Promise<CrawlResult> => {
       robotsAllowed: partial.robotsAllowed ?? true,
       depth: entry.depth,
       skipped: { reason },
-      issues: [],
+      issues: partial.issues ?? [],
       outLinks: [],
     });
   };
@@ -207,9 +207,13 @@ export const crawl = async (o: CrawlOptions): Promise<CrawlResult> => {
     };
   };
 
-  const runRules = async (ctx: PageContext, ruleCtx: RuleContext): Promise<Issue[]> => {
+  const runRules = async (
+    ctx: PageContext,
+    ruleCtx: RuleContext,
+    rules: readonly AuditRule[] = o.rules,
+  ): Promise<Issue[]> => {
     const issues: Issue[] = [];
-    for (const rule of o.rules) {
+    for (const rule of rules) {
       // #58 stage 2: a challenge body is not the page's content — only the
       // safe allow-list runs, so title/h1/canonical/thin-content/etc. never
       // fire on it.
@@ -233,6 +237,27 @@ export const crawl = async (o: CrawlOptions): Promise<CrawlResult> => {
       }
     }
     return issues;
+  };
+
+  /** #58 review2: run only bot-challenge on a skipped final 429/5xx response. */
+  const runChallengeRuleOnSkip = async (
+    entry: FrontierEntry,
+    challenge: NonNullable<PageContext['challenge']>,
+    timingMs: number,
+  ): Promise<Issue[]> => {
+    const botRules = o.rules.filter((r) => r.id === 'bot-challenge');
+    if (botRules.length === 0) return [];
+    const ctx: PageContext = {
+      url: entry.url,
+      status: 0,
+      headers: new Headers(),
+      dom: loadDom(''),
+      bytes: 0,
+      timingMs,
+      robotsAllowed: true,
+      challenge,
+    };
+    return await runRules(ctx, { depth: entry.depth, isSeed: entry.key === seedKey, signal }, botRules);
   };
 
   const processEntry = async (entry: FrontierEntry): Promise<void> => {
@@ -269,7 +294,14 @@ export const crawl = async (o: CrawlOptions): Promise<CrawlResult> => {
 
     const outcome = await fetchPage(entry.url, deps, signal);
     if (outcome.skip !== undefined) {
-      markSkip(entry, outcome.skip, { timingMs: outcome.timingMs });
+      const issues =
+        outcome.challenge === undefined
+          ? []
+          : await runChallengeRuleOnSkip(entry, outcome.challenge, outcome.timingMs);
+      markSkip(entry, outcome.skip, {
+        timingMs: outcome.timingMs,
+        ...(issues.length > 0 ? { issues } : {}),
+      });
       return;
     }
     const res = outcome.res as Response; // present whenever skip is undefined

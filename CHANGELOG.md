@@ -179,7 +179,22 @@ All notable changes to lumen are documented here. The format follows
   not-requested/not-checked findings; seed URLs with a `#fragment` match the
   normalized key; Markdown/HTML reports render the per-token × URL table from
   structured rows (including top-level `siteIssues`) with format-specific
-  escaping, and #64's per-group Markdown findings escape hostile HTML too.
+  escaping, and #64's per-group Markdown findings plus all site-derived
+  Markdown cells now neutralise HTML, pipes, newlines, backticks, brackets,
+  images, emphasis and bare-URL autolinks (including the stored `details.table`
+  string); `--format human --verbose` prints the per-token bot-wall table with
+  payment details, the summary counts planned and deadline-skipped targets,
+  and overlong malformed `crawler-price` values shorten instead of cutting the
+  paywall conclusion.
+- **Normal-crawl 429/5xx challenges (#58 AC6)**: the core fetcher now
+  attaches an additive, 64 KiB-capped, non-enumerable final-response snapshot
+  (status, headers of interest, body prefix) to `RetryExhaustedError` and
+  `RetryAfterCapError` without changing retry counts, pacing, thrown types or
+  error messages; `fetchPage` runs the versioned challenge detector on that
+  snapshot so a 429/5xx challenge on the seed or an inner page keeps its
+  `rate_limited`/`fetch_error` skip and also gets the `bot-challenge` finding
+  (ordinary 429/503 bodies without markers do not). The snapshot never enters
+  logs, reports or messages.
 - **`--only` ignored on the real CLI path (#60)**: the Node composition
   dropped the scope's `only` tokens, so `--only` silently audited everything
   (even a bogus token reached the network). Unknown tokens now exit 2 before

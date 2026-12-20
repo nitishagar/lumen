@@ -64,7 +64,7 @@ describe('ai-crawler matrix rendering (#55 R4/R5)', () => {
 
   it('R5 (markdown): may-not-apply label and IP-list URL on partial rows', () => {
     const md = renderMarkdown(reportWith([matrixIssue()]));
-    expect(md).toContain('partial (robots.txt may not apply; IP list: https://openai.com/chatgpt-user.json)');
+    expect(md).toContain('partial (robots.txt may not apply; IP list: https&#58;//openai.com/chatgpt-user.json)');
   });
 
   it('R4 (html): same table with header + one <tr> per token', () => {
@@ -85,7 +85,7 @@ describe('ai-crawler matrix rendering (#55 R4/R5)', () => {
     const md = renderMarkdown(reportWith([matrixIssue()]));
     expect(md).toContain("robots.txt alone can't block these");
     expect(md).toContain("use a WAF with the vendor's IP list");
-    expect(md).toContain('https://openai.com/chatgpt-user.json');
+    expect(md).toContain('https&#58;//openai.com/chatgpt-user.json');
     const html = renderHtml(reportWith([matrixIssue()]));
     expect(html).toContain('robots.txt alone can&#39;t block these');
     expect(html).toContain('use a WAF with the vendor&#39;s IP list');

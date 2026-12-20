@@ -102,6 +102,13 @@ export {
 } from './errors.js';
 export type { FetchCallInit, FetchTransport, Fetcher, FetcherOptions } from './fetcher.js';
 export { createFetcher, RETRY_AFTER_CAP_MS } from './fetcher.js';
+export type { FinalResponseSnapshot } from './final-response-snapshot.js';
+export {
+  attachFinalResponseSnapshot,
+  captureFinalResponseSnapshot,
+  FINAL_RESPONSE_SNAPSHOT_BODY_CAP,
+  getFinalResponseSnapshot,
+} from './final-response-snapshot.js';
 export { isAllowedScheme, isBlockedHost, isBlockedIpAddress, isBlockedTarget, isIpLiteral } from './ssrf.js';
 export type { SsrfPolicy } from './private-scope.js';
 export { createPrivateScopePolicy, isLoopbackHostname, seedIsPrivate } from './private-scope.js';

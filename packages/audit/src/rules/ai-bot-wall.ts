@@ -70,14 +70,24 @@ export const isAiBotWallDetails = (value: unknown): value is AiBotWallDetails =>
   return d.kind === 'ai-bot-wall' && Array.isArray(d.tableRows);
 };
 
-const cell = (s: string): string =>
-  s
+/** Neutralise HTML + Markdown syntax in stored table strings (same rules as the CLI renderer). */
+const cell = (s: string): string => {
+  let out = s
     .replace(/\\/g, '\\\\')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/\r?\n/g, ' ')
-    .replace(/\|/g, '\\|');
+    .replace(/\r\n|\r|\n/g, ' ')
+    .replace(/\|/g, '\\|')
+    .replace(/`/g, '&#96;')
+    .replace(/\[/g, '&#91;')
+    .replace(/\]/g, '&#93;')
+    .replace(/\*/g, '&#42;')
+    .replace(/_/g, '&#95;')
+    .replace(/~/g, '&#126;');
+  out = out.replace(/\b(https?):\/\//gi, '$1&#58;//').replace(/\b(www)\./gi, '$1&#46;');
+  return out;
+};
 
 const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 const isRedirectStatus = (status: number | null): boolean => status !== null && REDIRECT_STATUSES.has(status);
@@ -185,13 +195,19 @@ const x402SummariesOf = (r: BotWallRow): string[] => {
 };
 
 /** Build a payment message from whole parts only (never slices inside a price/asset/network value). */
-const buildPaymentText = (r: BotWallRow, includedOffers: number, compactSuffix: boolean, includeCrawler: boolean): string => {
+const buildPaymentText = (
+  r: BotWallRow,
+  includedOffers: number,
+  compactSuffix: boolean,
+  includeCrawler: boolean,
+  crawlerRawOverride?: string,
+): string => {
   const parts: string[] = [];
   if (includeCrawler) {
     if (r.payment?.crawlerPrice !== undefined) {
       parts.push(`${r.payment.crawlerPrice.currency} ${r.payment.crawlerPrice.amount}`);
     } else if (r.payment?.crawlerPriceRaw !== undefined) {
-      parts.push(`malformed crawler-price (${r.payment.crawlerPriceRaw})`);
+      parts.push(`malformed crawler-price (${crawlerRawOverride ?? r.payment.crawlerPriceRaw})`);
     }
   }
   if (r.payment?.x402 !== undefined) {
@@ -240,6 +256,17 @@ const fitPaymentText = (r: BotWallRow, maxLen: number): string => {
         Number(a.compact) - Number(b.compact),
     );
     return candidates[0]!.text;
+  }
+  // Malformed crawler-price: shorten the hostile value in the MIDDLE so the
+  // surrounding finding (e.g. "though robots allows it") always survives.
+  const raw = r.payment?.crawlerPriceRaw;
+  if (raw !== undefined) {
+    const full = buildPaymentText(r, 0, true, true);
+    const fixedLen = full.length - raw.length;
+    const targetRawLen = Math.max(1, maxLen - fixedLen);
+    const shortened = shortenMiddle(raw, targetRawLen);
+    const text = buildPaymentText(r, 0, true, true, shortened);
+    if (text.length <= maxLen) return text;
   }
   // No complete candidate fits even with the shortest URL: keep a whole first
   // offer (or crawler price) rather than slicing any value.
@@ -601,6 +628,16 @@ export const aiBotWall = (severity: Severity): SiteRule => ({
         robots,
       };
     });
+    const plannedTargetUrls = new Set<string>([
+      ...botWall.targets,
+      ...(botWall.notices?.map((n) => n.target) ?? []),
+      ...botWall.baselines.map((b) => b.url),
+      ...botWall.rows.map((r) => r.url),
+    ]);
+    const skippedTargetCount = [...plannedTargetUrls].filter((u) => !botWall.targets.includes(u)).length;
+    const summaryTargets = `${plannedTargetUrls.size} targets${
+      skippedTargetCount > 0 ? ` (${skippedTargetCount} skipped)` : ''
+    }`;
     const tableLines = [
       '| Token | URL | HTTP | Size vs baseline | Challenge | 402 | Robots |',
       '|---|---|---|---|---|---|---|',
@@ -624,7 +661,7 @@ export const aiBotWall = (severity: Severity): SiteRule => ({
     issues.push(
       issue(
         withCaveat(
-          `agent probe: ${botWall.tokens.length} tokens × ${botWall.targets.length} targets — ${walledPairs} walled pairs, ${paywalledPairs} paywalled pairs, ${identicalTargets} identical targets`,
+          `agent probe: ${botWall.tokens.length} tokens × ${summaryTargets} — ${walledPairs} walled pairs, ${paywalledPairs} paywalled pairs, ${identicalTargets} identical targets`,
           evidenceCaveat,
         ),
         'inspect the per-token table in this finding; re-run with --probe-tokens to narrow the token set',

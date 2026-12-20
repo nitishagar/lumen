@@ -358,7 +358,7 @@ describe('ai-bot-wall table and metadata (I2/I5)', () => {
     const table = (summary.evidence.details as { table: string }).table;
     expect(table).toContain('| Token | URL |');
     expect(table).toContain('GPTBot');
-    expect(table).toContain(SEED_KEY);
+    expect(table).toContain('https&#58;//example.com/');
     expect(table).toContain('403');
     expect(table).toContain(BOT_WALL_CAVEAT);
     expect(summary.message).toContain('1 tokens × 1 targets');

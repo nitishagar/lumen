@@ -62,7 +62,7 @@ describe('bot-wall per-token x URL table rendering (F58)', () => {
     const md = renderMarkdown(reportWith([issueWith(details())]));
     expect(md).toContain('### AI bot wall');
     expect(md).toContain('| Token | URL | HTTP | Size vs baseline | Challenge | 402 | Robots |');
-    expect(md).toContain('| GPTBot | https://example.com/llms.txt | 402 |');
+    expect(md).toContain('| GPTBot | https&#58;//example.com/llms.txt | 402 |');
     expect(md).not.toContain('SHOULD_NOT_BE_USED');
     expect(md).not.toContain('</td><script>');
     expect(md).not.toContain('<script>');
@@ -149,7 +149,7 @@ describe('review1: siteIssues table + per-group Markdown escaping', () => {
     const md = renderMarkdown(zeroPage);
     const html = renderHtml(zeroPage);
     expect(md).toContain('### AI bot wall');
-    expect(md).toContain('| GPTBot | https://example.com/llms.txt | 402 |');
+    expect(md).toContain('| GPTBot | https&#58;//example.com/llms.txt | 402 |');
     expect(html).toContain('<h2>AI bot wall</h2>');
     expect(html).toContain('<td>GPTBot</td>');
   });

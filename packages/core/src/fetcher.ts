@@ -22,6 +22,10 @@ import { AbortedError, RedirectError, RetryAfterCapError, RetryExhaustedError, S
 import type { SsrfPolicy } from './private-scope.js';
 import { isAllowedScheme, isBlockedHost, isBlockedIpAddress, isIpLiteral } from './ssrf.js';
 import { USER_AGENT, buildProbeUserAgent } from './ua.js';
+import { attachFinalResponseSnapshot, captureFinalResponseSnapshot } from './final-response-snapshot.js';
+
+export { getFinalResponseSnapshot } from './final-response-snapshot.js';
+export type { FinalResponseSnapshot } from './final-response-snapshot.js';
 
 /**
  * Per-request overrides carried on the fetch init. `timeoutMs` raises the
@@ -270,12 +274,26 @@ export const createFetcher = (opts: FetcherOptions = {}): Fetcher => {
       if (outcome instanceof Response) {
         if (!isRetryableStatus(outcome.status) || !retryableMethod || observe) return outcome;
         if (attempt >= maxRetries) {
-          throw new RetryExhaustedError(
+          const err = new RetryExhaustedError(
             `${label ?? 'request'} to ${url.href} still failing with status ${outcome.status} after ${attempt + 1} attempts`,
             { attempts: attempt + 1, status: outcome.status, label },
           );
+          // #58 review2: additive non-enumerable snapshot for challenge detection.
+          const snapshot = await captureFinalResponseSnapshot(outcome);
+          if (snapshot !== undefined) attachFinalResponseSnapshot(err, snapshot);
+          throw err;
         }
-        await sleep(computeRetryDelayMs(outcome, attempt));
+        let delay: number;
+        try {
+          delay = computeRetryDelayMs(outcome, attempt);
+        } catch (e) {
+          if (e instanceof RetryAfterCapError) {
+            const snapshot = await captureFinalResponseSnapshot(outcome);
+            if (snapshot !== undefined) attachFinalResponseSnapshot(e, snapshot);
+          }
+          throw e;
+        }
+        await sleep(delay);
         continue;
       }
 
