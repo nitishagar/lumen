@@ -48,6 +48,15 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
       lines.push(`| ${g.severity} | ${rule} | ${g.affectedPages} | ${fix} |`);
     }
   }
+  // #59 AC5: site-rule findings with no crawled page row (zero-page runs).
+  const siteIssues = report.siteIssues ?? [];
+  if (siteIssues.length > 0) {
+    const cell = (s: string): string => s.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
+    lines.push('', '### Site-level findings', '', '| severity | rule | finding | fix |', '|---|---|---|---|');
+    for (const i of siteIssues) {
+      lines.push(`| ${cell(i.severity)} | ${cell(i.ruleId)} | ${cell(i.message)} | ${cell(i.fixHint ?? '')} |`);
+    }
+  }
   // #60 I8: agent groups with spec maturity (older reports without agents render as before).
   if (report.agents !== undefined) {
     const meta = builtInRuleMetadata();

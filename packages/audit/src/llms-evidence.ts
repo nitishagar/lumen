@@ -38,20 +38,41 @@ export const fetchLlmsTxt = async (
 ): Promise<LlmsTxtEvidence> => {
   try {
     await limiter.waitForTurn(seed.host, signal);
-    const res = await deps.fetcher.fetch(new URL(path, seed), { redirect: 'manual', signal });
+    const requestedUrl = new URL(path, seed);
+    const res = await deps.fetcher.fetch(requestedUrl, { redirect: 'manual', signal });
     const status = res.status;
     const contentType = res.headers.get('content-type');
     const finalUrl = res.url === '' ? null : res.url;
+    // #57 to-do 1: the core fetcher follows redirects like Lighthouse
+    // (returning the final response + res.url). Record the redirect target
+    // when observable: res.url differs from the requested URL (single-hop
+    // Location equals it), or defensively resolve a 3xx Location header from
+    // a non-following/custom fetcher. Absolute http(s) only.
+    let redirectLocation: string | undefined;
+    if (finalUrl !== null && finalUrl !== requestedUrl.href) {
+      redirectLocation = finalUrl;
+    } else if (status >= 300 && status < 400) {
+      const header = res.headers.get('location');
+      if (header !== null) {
+        try {
+          const resolved = new URL(header, requestedUrl);
+          if (resolved.protocol === 'http:' || resolved.protocol === 'https:') redirectLocation = resolved.href;
+        } catch {
+          // malformed Location: no redirect target to record
+        }
+      }
+    }
+    const redirect = redirectLocation === undefined ? {} : { redirectLocation };
     const outcome = outcomeForStatus(status);
     if (outcome === 'ok' || outcome === 'redirect') {
       const { text, oversized } = await readBodyCapped(res, LLMS_TXT_MAX_BYTES, { keepPartial: true });
       if (outcome === 'redirect') {
-        return { body: text, outcome, status, contentType, finalUrl, ...(oversized ? { truncated: true as const } : {}) };
+        return { body: text, outcome, status, contentType, finalUrl, ...redirect, ...(oversized ? { truncated: true as const } : {}) };
       }
-      if (oversized) return { body: text, outcome: 'oversized', status, contentType, finalUrl, truncated: true };
-      return { body: text, outcome, status, contentType, finalUrl };
+      if (oversized) return { body: text, outcome: 'oversized', status, contentType, finalUrl, ...redirect, truncated: true };
+      return { body: text, outcome, status, contentType, finalUrl, ...redirect };
     }
-    return { body: null, outcome, status, contentType, finalUrl };
+    return { body: null, outcome, status, contentType, finalUrl, ...redirect };
   } catch (e) {
     if (e instanceof AbortedError || signal?.aborted === true) {
       return { body: null, outcome: 'fetch_failed', status: null, contentType: null, finalUrl: null, error: 'AbortedError' };
@@ -130,7 +151,11 @@ export const probeUrls = async (
         continue;
       }
       let res = await opts.deps.fetcher.fetch(new URL(t.url), { method: 'HEAD', redirect: 'manual', signal: opts.signal });
-      if (res.status === 405) res = await opts.deps.fetcher.fetch(new URL(t.url), { method: 'GET', redirect: 'manual', signal: opts.signal });
+      if (res.status === 405) {
+        // The fallback GET is a second request (request starts paced per host).
+        await opts.limiter.waitForTurn(new URL(t.url).host, opts.signal);
+        res = await opts.deps.fetcher.fetch(new URL(t.url), { method: 'GET', redirect: 'manual', signal: opts.signal });
+      }
       outcomes.push({
         url: t.url,
         ...(t.pageUrl === undefined ? {} : { pageUrl: t.pageUrl }),
@@ -152,15 +177,28 @@ export const probeUrls = async (
   return outcomes;
 };
 
-export interface CollectLlmsLinksOptions {
-  readonly seed: URL;
-  /** Where the file was actually fetched from (redirects) — link base when no `Base URL:`. */
+export interface LlmsLinkDoc {
+  readonly body: string;
   readonly finalUrl: string | null;
+}
+
+export interface LlmsLinkDocChecks {
+  readonly checked: LlmsLinkCheck[];
+  readonly unchecked: LlmsUncheckedLink[];
+}
+
+export interface CollectLlmsLinksBatchOptions {
+  readonly seed: URL;
   readonly cap: number;
   readonly checkExternal: boolean;
   readonly deps: Pick<CrawlerDeps, 'now' | 'delay'> & { fetcher: Fetcher };
   readonly limiter: RateLimiter;
   readonly signal: AbortSignal | undefined;
+}
+
+export interface CollectLlmsLinksOptions extends CollectLlmsLinksBatchOptions {
+  /** Where the file was actually fetched from (redirects) — link base when no `Base URL:`. */
+  readonly finalUrl: string | null;
 }
 
 const isMarkdownTarget = (url: string): boolean => {
@@ -171,74 +209,106 @@ const isMarkdownTarget = (url: string): boolean => {
   }
 };
 
+interface DocOccurrence {
+  readonly url: string;
+  readonly line: number;
+  readonly internal: boolean;
+}
+
 /**
- * #57 Phase 3 (I6): the bounded link phase. Parser links resolve against
- * `Base URL:` (else the final file URL, else the seed); same-origin targets
- * always run, cross-origin only with `checkExternal`; unique targets slice
- * to `cap` (a repeated URL is fetched once, reported on every line); the
- * rest are returned unchecked with their reason. Unresolvable or exotic
- * URLs are skipped silently — never fetched.
+ * #57 Phase 3 (I6/I7): the bounded link phase shared across the root file and
+ * subpath files. Parser links resolve per document against that file's
+ * `Base URL:` (else its own final URL, else the seed); same-origin targets
+ * always run, cross-origin only with `checkExternal`; unique targets across
+ * ALL documents share one `cap` budget (root occurrences first, then subpaths
+ * in order). A repeated URL is fetched once and reported on every line; the
+ * rest are returned unchecked with their reason. Unresolvable or exotic URLs
+ * are skipped silently — never fetched.
+ *
+ * Request bound: ≤ `cap` unique targets, each HEAD with a GET fallback on 405
+ * (`.md` targets GET directly), all paced through the shared limiter ⇒ ≤
+ * `2 × cap` caller-level link requests. Across the whole llms-txt site rule
+ * that is ≤ 1 root file fetch + ≤ 3 subpath file probes + ≤ `2 × cap` link
+ * requests; the core fetcher may still retry (up to 3 attempts) and follow
+ * up to 5 redirect hops per caller-level request under its own policy.
  */
+export const collectLlmsLinksBatch = async (
+  docs: readonly LlmsLinkDoc[],
+  opts: CollectLlmsLinksBatchOptions,
+): Promise<LlmsLinkDocChecks[]> => {
+  const checkableByDoc: DocOccurrence[][] = [];
+  const uncheckedByDoc: LlmsUncheckedLink[][] = docs.map(() => []);
+  for (const [di, doc] of docs.entries()) {
+    const parsed = parseLlmsTxt(doc.body);
+    const base = parsed.baseUrl ?? doc.finalUrl ?? opts.seed.href;
+    const occurrences: DocOccurrence[] = [];
+    for (const section of parsed.sections) {
+      for (const link of section.links) {
+        let resolved: URL;
+        try {
+          resolved = new URL(link.url, base);
+        } catch {
+          continue;
+        }
+        if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') continue;
+        occurrences.push({ url: resolved.href, line: link.line, internal: resolved.origin === opts.seed.origin });
+      }
+    }
+    for (const o of occurrences) {
+      if (!o.internal && !opts.checkExternal) uncheckedByDoc[di]!.push({ url: o.url, line: o.line, reason: 'cross-origin' });
+    }
+    checkableByDoc.push(occurrences.filter((o) => o.internal || opts.checkExternal));
+  }
+  // One shared budget: first time a checkable URL is seen within cap it is
+  // probed; later occurrences reuse that outcome; once cap is reached the rest
+  // are unchecked (cap), across every document.
+  const probeTargets: string[] = [];
+  const probedSet = new Set<string>();
+  for (const checkable of checkableByDoc) {
+    for (const o of checkable) {
+      if (probedSet.has(o.url)) continue;
+      if (probeTargets.length < opts.cap) {
+        probeTargets.push(o.url);
+        probedSet.add(o.url);
+      }
+    }
+  }
+  const outcomes = await probeUrls(
+    probeTargets.map((url) => ({ url })),
+    { deps: opts.deps, limiter: opts.limiter, signal: opts.signal, getFirst: isMarkdownTarget, sniffBytes: 2048 },
+  );
+  const byUrl = new Map(outcomes.map((o) => [o.url, o]));
+  return checkableByDoc.map((checkable, di) => {
+    const checked: LlmsLinkCheck[] = [];
+    const unchecked = uncheckedByDoc[di]!;
+    for (const o of checkable) {
+      const outcome = byUrl.get(o.url);
+      if (outcome === undefined) {
+        // Not probed (cap) or probed but the phase aborted mid-run.
+        unchecked.push({ url: o.url, line: o.line, reason: probedSet.has(o.url) ? 'aborted' : 'cap' });
+        continue;
+      }
+      checked.push({
+        url: o.url,
+        line: o.line,
+        status: outcome.status,
+        internal: o.internal,
+        ...(outcome.contentType === undefined ? {} : { contentType: outcome.contentType }),
+        ...(outcome.htmlLike === undefined ? {} : { htmlLike: outcome.htmlLike }),
+        ...(outcome.error === undefined ? {} : { error: outcome.error }),
+      });
+    }
+    return { checked, unchecked };
+  });
+};
+
+/** Single-document wrapper over the shared batch collector (used by direct callers/tests). */
 export const collectLlmsLinks = async (
   body: string,
   opts: CollectLlmsLinksOptions,
 ): Promise<{ checked: LlmsLinkCheck[]; unchecked: LlmsUncheckedLink[] }> => {
-  const parsed = parseLlmsTxt(body);
-  const base = parsed.baseUrl ?? opts.finalUrl ?? opts.seed.href;
-  const occurrences: { url: string; line: number; internal: boolean }[] = [];
-  for (const section of parsed.sections) {
-    for (const link of section.links) {
-      let resolved: URL;
-      try {
-        resolved = new URL(link.url, base);
-      } catch {
-        continue;
-      }
-      if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') continue;
-      occurrences.push({ url: resolved.href, line: link.line, internal: resolved.origin === opts.seed.origin });
-    }
-  }
-  const checked: LlmsLinkCheck[] = [];
-  const unchecked: LlmsUncheckedLink[] = [];
-  const checkable = occurrences.filter((o) => o.internal || opts.checkExternal);
-  for (const o of occurrences) {
-    if (!o.internal && !opts.checkExternal) unchecked.push({ url: o.url, line: o.line, reason: 'cross-origin' });
-  }
-  const seen = new Set<string>();
-  const uniques: typeof occurrences = [];
-  for (const o of checkable) {
-    if (seen.has(o.url)) continue;
-    seen.add(o.url);
-    uniques.push(o);
-  }
-  const probed = uniques.slice(0, opts.cap);
-  const probedSet = new Set(probed.map((o) => o.url));
-  for (const o of checkable) {
-    if (!probedSet.has(o.url)) unchecked.push({ url: o.url, line: o.line, reason: 'cap' });
-  }
-  const outcomes = await probeUrls(
-    probed.map((o) => ({ url: o.url })),
-    { deps: opts.deps, limiter: opts.limiter, signal: opts.signal, getFirst: isMarkdownTarget, sniffBytes: 2048 },
-  );
-  const byUrl = new Map(outcomes.map((o) => [o.url, o]));
-  for (const o of checkable) {
-    const outcome = byUrl.get(o.url);
-    if (outcome === undefined) {
-      // A probed URL without an outcome ⟺ the phase aborted mid-run.
-      if (probedSet.has(o.url)) unchecked.push({ url: o.url, line: o.line, reason: 'aborted' });
-      continue;
-    }
-    checked.push({
-      url: o.url,
-      line: o.line,
-      status: outcome.status,
-      internal: o.internal,
-      ...(outcome.contentType === undefined ? {} : { contentType: outcome.contentType }),
-      ...(outcome.htmlLike === undefined ? {} : { htmlLike: outcome.htmlLike }),
-      ...(outcome.error === undefined ? {} : { error: outcome.error }),
-    });
-  }
-  return { checked, unchecked };
+  const [result] = await collectLlmsLinksBatch([{ body, finalUrl: opts.finalUrl }], opts);
+  return result!;
 };
 
 /**

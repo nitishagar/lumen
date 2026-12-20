@@ -46,7 +46,7 @@ const rules: readonly Rule[] = [
   { id: 'twitter-card-missing', severity: 'info', categories: ['social'], fires: 'twitter:card absent while Open Graph tags are present' },
   { id: 'thin-content', severity: 'info', categories: ['content', 'integrity'], fires: 'visible text below the word threshold (default 200 — the threshold used is in the message)' },
   { id: 'ai-crawler-access', severity: 'info', categories: ['agents'], fires: 'always (site rule) — reports the robots.txt matrix for the versioned AI user-agent data file (34 tokens + the __usage_ai-training preference signal); full matrix in structured evidence, rendered as a table; never recommends a training policy' },
-  { id: 'llms-txt', severity: 'info', categories: ['agents'], fires: 'always (site rule) — judges /llms.txt against llmstxt.org v2.1 with line numbers, reports the Lighthouse llms-txt verdict in evidence, warns on HTML catch-all / robots.txt-copy deployments, checks same-origin links within crawl.llmsTxtLinkCap (default 50; cross-origin needs crawl.checkExternal), and probes the top-3 subpath files' },
+  { id: 'llms-txt', severity: 'info', categories: ['agents'], fires: 'always (site rule) — judges /llms.txt against llmstxt.org v2.1 with line numbers, reports the Lighthouse llms-txt verdict in evidence, follows redirects like Lighthouse (the redirect target is recorded in redirectLocation and shown as an info note), warns on HTML catch-all / robots.txt-copy deployments, checks same-origin links across the root and top-3 subpath files within one shared crawl.llmsTxtLinkCap budget (default 50 unique targets, each up to 2 caller-level requests: HEAD then paced GET on 405; cross-origin needs crawl.checkExternal), and reports subpath coverage. Total caller-level requests: 1 root + ≤3 subpath file probes + ≤2 × cap link requests (the core fetcher may add retries and up to 5 redirect hops per request)' },
   { id: 'content-in-raw-html', severity: 'warning', categories: ['agents'], fires: 'SPA-shell signature with few visible words in the server HTML (HEURISTIC — primary content probably needs JavaScript)' },
   { id: 'ai-policy-consistency', severity: 'info', categories: ['agents'], fires: 'always (site rule) — tabulates every AI usage signal (robots groups, shared training token, Content-Signal, Content-Usage, Bing tags, TDMRep, page tokens, JSON-LD) and flags contradictions as warnings; never recommends a policy' },
   { id: 'markdown-negotiation', severity: 'info', categories: ['agents'], fires: 'always (site rule) — probes Accept: text/markdown negotiation plus the advertised alternate or one .md guess on the seed + crawl.markdownProbeCap spread pages (default 5); warns on missing Vary, broken alternates, truncation and cache-unsafety' },
@@ -172,4 +172,11 @@ const incompleteExample = `{
     Interrupted runs are labeled rather than dressed up as finished:
   </p>
   <pre><code>{incompleteExample}</code></pre>
+  <p>
+    When a run stops before auditing any page (for example
+    <code>crawl.maxDurationMs: 1</code>), site-rule findings have no page row to
+    attach to and ride in the additive top-level <code>siteIssues</code> array
+    instead, rendered in human, Markdown and HTML output. No page is invented
+    and scores/exit codes stay page-derived.
+  </p>
 </DocsLayout>

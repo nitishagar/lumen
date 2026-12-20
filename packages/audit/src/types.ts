@@ -84,6 +84,12 @@ export interface LlmsTxtEvidence {
   readonly contentType: string | null;
   /** #57: final URL after the platform's redirect following (null when unfollowed/unknown). */
   readonly finalUrl: string | null;
+  /**
+   * #57 to-do 1: redirect target when the file was redirected — the final URL
+   * the following fetcher landed on (single-hop Location equals it), or a
+   * resolved http(s) Location header from a non-following fetcher. Additive.
+   */
+  readonly redirectLocation?: string;
   /** #57: body is a 2 MB prefix (oversized reads). */
   readonly truncated?: boolean;
   /** #57: thrown error class name (network/redirect/rate-limit failures). */

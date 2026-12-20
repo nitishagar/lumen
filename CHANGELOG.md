@@ -59,13 +59,21 @@ All notable changes to lumen are documented here. The format follows
   note), reports Lighthouse's `llms-txt` verdict as
   `lighthouse: <verdict> (<reason>)` in `evidence.snippet`, warns on the two
   common broken deployments (HTML catch-all, robots.txt copy) and notes
-  unexpected content-types. Same-origin links are HEAD-checked within the new
-  `crawl.llmsTxtLinkCap` budget (default 50; cross-origin links need
+  unexpected content-types. Same-origin links are HEAD-checked immediately
+  after a limiter turn (including the GET fallback after a HEAD 405) within
+  one shared `crawl.llmsTxtLinkCap` budget (default 50 unique targets across
+  the root and subpath files; each target can cost up to 2 caller-level
+  requests, so the whole rule is bounded at 1 root + ≤3 subpath file probes +
+  ≤2 × cap link requests at the caller level — the core fetcher may still
+  retry and follow up to 5 redirect hops per request; cross-origin links need
   `crawl.checkExternal`), `.md` targets must not return HTML, the top 3
-  subpath `<prefix>/llms.txt` files are probed and reported as covering
-  their prefix, and AI-use policy lines are noted as not machine-readable
-  against the robots matrix. The disclaimer is now evidence-based (Ahrefs
-  97%-no-requests figure, Google Search non-use, Lighthouse coverage).
+  subpath `<prefix>/llms.txt` files get the same checks (including link
+  checks in that shared budget) and are reported as covering their prefix,
+  redirects are followed like Lighthouse and the redirect target is recorded
+  in `redirectLocation` and reported as an info note, and AI-use policy lines
+  are noted as not machine-readable against the robots matrix. The disclaimer
+  is now evidence-based (Ahrefs 97%-no-requests figure, Google Search non-use,
+  Lighthouse coverage).
 
 - **AI policy consistency rule (#56)**: new `agents`/`access` site rule
   `ai-policy-consistency` tabulates all ten AI usage signals (robots groups,
@@ -113,6 +121,19 @@ All notable changes to lumen are documented here. The format follows
 
 ### Fixed
 
+- **Zero-page site-rule findings dropped (#59 AC5)**: a crawl that exhausts
+  its budget before auditing any page (e.g. `crawl.maxDurationMs: 1`) used to
+  leave only the `site_rule_issues_dropped_no_pages` warning, hiding the site
+  rules' honest "not checked" findings. Reports now carry an additive
+  top-level `siteIssues` array for unattributed site-rule findings, rendered
+  in human, Markdown and HTML output; no page row is invented and scores,
+  summary aggregates and exit codes are unchanged (the old warning is kept).
+- **llms.txt 405 fallback pacing + subpath link checks (#57)**: the GET
+  fallback after a HEAD 405 now waits for a limiter turn instead of firing
+  immediately, and subpath `<prefix>/llms.txt` files share one
+  `crawl.llmsTxtLinkCap` budget with the root file (link request bounds are
+  documented as up to 2 requests per unique target). Redirect targets are
+  recorded in `redirectLocation` and shown as an info note.
 - **`--only` ignored on the real CLI path (#60)**: the Node composition
   dropped the scope's `only` tokens, so `--only` silently audited everything
   (even a bogus token reached the network). Unknown tokens now exit 2 before
