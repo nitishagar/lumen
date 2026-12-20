@@ -50,6 +50,7 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
   }
   // #59 AC5: site-rule findings with no crawled page row (zero-page runs).
   const siteIssues = report.siteIssues ?? [];
+  const allIssues = [...report.pages.flatMap((p) => p.issues), ...siteIssues];
   if (siteIssues.length > 0) {
     const cell = (s: string): string => s.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
     lines.push('', '### Site-level findings', '', '| severity | rule | finding | fix |', '|---|---|---|---|');
@@ -73,7 +74,6 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
     }
     // #60 to-do 4: section per group with its findings and the spec maturity label beside each.
     const metaById = new Map(meta.filter((m) => m.agentGroup !== undefined).map((m) => [m.id, m] as const));
-    const allIssues = report.pages.flatMap((p) => p.issues);
     const maturityLabel = (ruleId: string): string => {
       const labels = [...new Set((metaById.get(ruleId)?.specs ?? []).map((s) => s.maturity))];
       return labels.length === 0 ? '[—]' : `[${labels.join(', ')}]`;
@@ -100,8 +100,7 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
   }
   // #55 R4: the full ai-crawler matrix (one row per data-file token) when the
   // rule ran and left structured evidence; older reports without details render as before.
-  const matrixDetails = report.pages
-    .flatMap((p) => p.issues)
+  const matrixDetails = allIssues
     .map((i) => i.evidence.details)
     .find(isAiCrawlerMatrixDetails);
   if (matrixDetails !== undefined) {
@@ -123,8 +122,7 @@ export const renderMarkdown = (report: SiteAuditReport, o: MarkdownOptions = {})
     }
   }
   // #56: the AI usage-sources table (older reports without details render as before).
-  const policyDetails = report.pages
-    .flatMap((p) => p.issues)
+  const policyDetails = allIssues
     .map((i) => i.evidence.details)
     .find(isAiPolicySourcesDetails);
   if (policyDetails !== undefined) {

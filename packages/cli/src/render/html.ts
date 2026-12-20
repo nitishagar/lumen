@@ -53,6 +53,7 @@ export const renderHtml = (report: SiteAuditReport): string => {
     .join('');
   // #59 AC5: site-rule findings with no crawled page row (zero-page runs).
   const siteIssues = report.siteIssues ?? [];
+  const allIssues = [...report.pages.flatMap((p) => p.issues), ...siteIssues];
   const siteSection =
     siteIssues.length === 0
       ? ''
@@ -79,7 +80,6 @@ export const renderHtml = (report: SiteAuditReport): string => {
       .join('');
     // #60 to-do 4: section per group with its findings and the spec maturity label beside each.
     const metaById = new Map(meta.filter((m) => m.agentGroup !== undefined).map((m) => [m.id, m] as const));
-    const allIssues = report.pages.flatMap((p) => p.issues);
     const maturityLabel = (ruleId: string): string => {
       const labels = [...new Set((metaById.get(ruleId)?.specs ?? []).map((s) => s.maturity))];
       return labels.length === 0 ? '[—]' : `[${labels.join(', ')}]`;
@@ -103,8 +103,7 @@ export const renderHtml = (report: SiteAuditReport): string => {
   })();
   // #55 R4/R5: the full ai-crawler matrix plus vendor sources (older reports
   // without details render as before).
-  const matrixDetails = report.pages
-    .flatMap((p) => p.issues)
+  const matrixDetails = allIssues
     .map((i) => i.evidence.details)
     .find(isAiCrawlerMatrixDetails);
   const matrixObeys = (r: AiCrawlerMatrixRow): string => {
@@ -139,8 +138,7 @@ export const renderHtml = (report: SiteAuditReport): string => {
         .map((s) => `<a href="${safeHref(s.sourceUrl)}">${escapeHtml(s.vendor)}</a>`)
         .join(', ')}.`;
   // #56: the AI usage-sources table (older reports without details render as before).
-  const policyDetails = report.pages
-    .flatMap((p) => p.issues)
+  const policyDetails = allIssues
     .map((i) => i.evidence.details)
     .find(isAiPolicySourcesDetails);
   const policySection =

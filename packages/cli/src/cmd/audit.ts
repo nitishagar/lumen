@@ -337,7 +337,8 @@ export const humanSummary = (report: SiteAuditReport, threshold: FailThreshold, 
   ];
   const ignored = report.gate?.ignoredRuleIds ?? [];
   if (ignored.length > 0) lines.push(`  gate: ${ignored.length} draft-spec rule(s) ignored (never fail): ${ignored.join(', ')}`);
-  const allIssues = report.pages.flatMap((p) => p.issues);
+  const siteIssues = report.siteIssues ?? [];
+  const allIssues = [...report.pages.flatMap((p) => p.issues), ...siteIssues];
   // #56 to-do 6: one summary line for ai-policy-consistency, at most 240 chars.
   const policySummary =
     allIssues.find((i) => i.ruleId === 'ai-policy-consistency' && isAiPolicySourcesDetails(i.evidence.details)) ??
@@ -364,7 +365,6 @@ export const humanSummary = (report: SiteAuditReport, threshold: FailThreshold, 
     if (!o.verbose && g.affectedPages > 3) lines.push(`    +${g.affectedPages - 3} more (pass --verbose)`);
   }
   // #59 AC5: site-rule findings with no crawled page row (zero-page runs).
-  const siteIssues = report.siteIssues ?? [];
   if (siteIssues.length > 0) {
     lines.push('  site findings (no crawled page row):');
     for (const i of siteIssues) {
