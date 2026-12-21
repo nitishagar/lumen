@@ -86,11 +86,11 @@ const keys = [
     the SSRF guard may reach. Listing entries here opts those ranges in BY
     ITSELF; <code>--allow-private</code> additionally opens loopback — always
     only at the audited URL's own origin:
-    redirects or links to any <em>other</em> private host are still refused.
+    redirects or links to any <em>other</em> private host are still refused.{' '}
     <code>0.0.0.0/0</code> and <code>::/0</code> are rejected outright as
     allow-everything. Prefer CIDR or IP entries: a hostname entry trusts
     whatever that name resolves to at call time. The flag alone covers
-    loopback only (<code>localhost</code>, <code>127.0.0.0/8</code>,
+    loopback only (<code>localhost</code>, <code>127.0.0.0/8</code>,{' '}
     <code>::1</code>); on a loopback seed the per-host politeness delay
     defaults to 0 because you own that server, and reports label the run{' '}
     <code>target.scope: "private"</code> so results are never mistaken for

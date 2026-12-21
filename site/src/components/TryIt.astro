@@ -23,7 +23,7 @@ import { WORKER_BASE_URL } from '../data/worker';
   </div>
   <p class="tryit-note">
     Runs against the live Cloudflare Worker — the same REST API your own
-    tooling can call. <a data-try-healthz href="https://nitishagar.github.io/lumen/docs/mcp-onboarding/" target="_blank" rel="noreferrer">Worker health</a>
+    tooling can call. <a data-try-healthz href="https://nitishagar.github.io/lumen/docs/mcp-onboarding/" target="_blank" rel="noreferrer">Worker health</a>{' '}
     opens <code>/healthz</code> in a new tab.
   </p>
   <div class="tryit-card tryit-notice" data-try-callout>
@@ -82,7 +82,7 @@ import { WORKER_BASE_URL } from '../data/worker';
         <p class="tryit-note">
           Keys stay in your browser: they ride <code>x-lumen-*</code> headers on
           this request only and are never stored or logged. No key? Get a free
-          one at <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Google Cloud Console</a>
+          one at <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noreferrer">Google Cloud Console</a>{' '}
           (enable the PageSpeed Insights API and the Chrome UX Report API).
         </p>
         <div class="tryit-field">
@@ -94,7 +94,7 @@ import { WORKER_BASE_URL } from '../data/worker';
           <input id="try-crux-key" name="cruxKey" type="password" autocomplete="off" spellcheck="false" />
         </div>
       </details>
-      <button type="submit" class="tryit-submit">Run page report</button>
+      <button type="submit" class="tryit-submit btn btn-primary">Run page report</button>
     </form>
     <div class="tryit-result" data-try-result="report" aria-live="polite"></div>
   </div>
@@ -124,7 +124,7 @@ import { WORKER_BASE_URL } from '../data/worker';
           <input id="try-lang" name="lang" type="text" placeholder="en" autocomplete="off" spellcheck="false" />
         </div>
       </div>
-      <button type="submit" class="tryit-submit">Get keyword ideas</button>
+      <button type="submit" class="tryit-submit btn btn-primary">Get keyword ideas</button>
     </form>
     <div class="tryit-result" data-try-result="ideas" aria-live="polite"></div>
   </div>
@@ -132,10 +132,10 @@ import { WORKER_BASE_URL } from '../data/worker';
 
 <style>
   .tryit {
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-card);
-    background: var(--surface);
-    padding: 1.25rem;
+    background: var(--hover);
+    padding: 16px 18px;
     margin-block: 1.5rem;
   }
   .tryit-endpoint {
@@ -145,29 +145,33 @@ import { WORKER_BASE_URL } from '../data/worker';
     align-items: center;
   }
   .tryit-endpoint label {
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
+    font-size: 14px;
     color: var(--dim);
   }
   .tryit-endpoint input {
     flex: 1 1 16rem;
     min-width: 0;
   }
-  .tryit input,
-  .tryit button.tryit-submit {
+  .tryit input:not([type='radio']) {
     font: inherit;
     color: var(--text);
-    background: var(--bg);
-    border: 1px solid var(--border);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-btn);
-    padding: 0.45rem 0.65rem;
+    padding: 12px 14px;
+  }
+  .tryit input:not([type='radio']):focus-visible {
+    outline: 2px solid var(--accent-2);
+    outline-offset: 2px;
+  }
+  .tryit input[type='radio'] {
+    accent-color: var(--accent-2);
+    width: 18px;
+    height: 18px;
+    margin: 0;
   }
   .tryit button.tryit-submit {
-    cursor: pointer;
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #0a0b0f;
-    font-weight: 600;
+    justify-self: start;
   }
   .tryit button.tryit-submit:disabled {
     opacity: 0.6;
@@ -191,7 +195,7 @@ import { WORKER_BASE_URL } from '../data/worker';
     color: var(--badge-red);
   }
   .tryit-note {
-    font-size: 0.85rem;
+    font-size: 14px;
     color: var(--dim);
   }
   .tryit-note code {
@@ -215,11 +219,11 @@ import { WORKER_BASE_URL } from '../data/worker';
   }
   .tryit-tabs [role='tab'][aria-selected='true'] {
     color: var(--text);
-    border-bottom-color: var(--accent);
+    border-bottom-color: var(--accent-2);
   }
   .tryit form {
     display: grid;
-    gap: 0.9rem;
+    gap: 10px;
     margin-top: 1rem;
   }
   .tryit-field {
@@ -237,7 +241,7 @@ import { WORKER_BASE_URL } from '../data/worker';
   fieldset.tryit-field legend {
     float: left;
     margin-right: 0.5rem;
-    font-size: 0.85rem;
+    font-size: 14px;
     color: var(--dim);
   }
   fieldset.tryit-field label {
@@ -247,11 +251,11 @@ import { WORKER_BASE_URL } from '../data/worker';
     font-size: 0.9rem;
   }
   .tryit-field > label {
-    font-size: 0.85rem;
+    font-size: 14px;
     color: var(--dim);
   }
   details.tryit-field {
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-btn);
     padding: 0.6rem 0.8rem;
   }
@@ -262,7 +266,7 @@ import { WORKER_BASE_URL } from '../data/worker';
   .tryit-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.9rem;
+    gap: 10px;
   }
   .tryit-row .tryit-field {
     flex: 1 1 8rem;
@@ -270,24 +274,24 @@ import { WORKER_BASE_URL } from '../data/worker';
   .tryit-result {
     margin-top: 1rem;
     display: grid;
-    gap: 0.75rem;
+    gap: 14px;
   }
   .tryit-result:empty {
     display: none;
   }
   .tryit-card {
     border: 1px solid var(--border);
-    border-radius: var(--radius-btn);
-    padding: 0.8rem 1rem;
-    background: var(--bg);
+    border-radius: var(--radius-card);
+    padding: 16px 18px;
+    background: var(--surface);
   }
   .tryit-card h3 {
     margin: 0 0 0.5rem;
-    font-size: 0.95rem;
+    font-size: 1rem;
   }
   .tryit-card p {
     margin: 0.3rem 0;
-    font-size: 0.9rem;
+    font-size: 0.95rem;
   }
   .tryit-scores,
   .tryit-metrics {
@@ -372,7 +376,7 @@ import { WORKER_BASE_URL } from '../data/worker';
     font-size: 0.75rem;
   }
   .tryit-error {
-    border-color: var(--badge-red);
+    border-color: var(--error);
   }
   .tryit-notice {
     border-color: var(--badge-amber);
@@ -388,6 +392,11 @@ import { WORKER_BASE_URL } from '../data/worker';
     font-family: var(--font-mono);
     font-size: 0.75rem;
     color: var(--dim);
+  }
+  @media (max-width: 40rem) {
+    .tryit button.tryit-submit {
+      width: 100%;
+    }
   }
 </style>
 
@@ -422,7 +431,6 @@ import { WORKER_BASE_URL } from '../data/worker';
       if (!healthzLink) return;
       const base = baseOf();
       healthzLink.href = base === '' ? healthzLink.href : `${base}/healthz`;
-      healthzLink.textContent = base === '' ? 'Worker health' : 'Worker health (opens /healthz)';
     };
     endpointInput?.addEventListener('input', () => {
       const base = baseOf();

@@ -4,6 +4,11 @@ import InstallTabs from '../components/InstallTabs.astro';
 import { u } from '../utils/site';
 import locked from '../data/locked-names.json';
 
+const tagline = locked.tagline;
+const taglineGradStart = tagline.indexOf('clearly.');
+const taglineLead = tagline.slice(0, taglineGradStart).trimEnd();
+const taglineGrad = tagline.slice(taglineGradStart);
+
 const tabs = [
   {
     id: 'npm',
@@ -36,11 +41,10 @@ const tabs = [
   title="lumen — See your site clearly."
   description="lumen is a lightweight, pluggable, MCP-first SEO toolkit for developers and PMs. Local site audits, free-tier data sources, bring-your-own keys, provenance on every number."
 >
-  <div class="wrap">
-
-    <section class="hero" data-pagefind-body>
+    <section class="hero hero-home" data-pagefind-body>
+      <div class="wrap">
       <p class="mono-label">lumen · open-source seo toolkit</p>
-      <h1>{locked.tagline}</h1>
+      <h1 aria-label={tagline}>{taglineLead}{' '}<span class="grad">{taglineGrad}</span></h1>
       <p class="lede">
         lumen crawls your site from your own machine, asks the data sources that
         actually let you ask, and labels every number with where it came from.
@@ -48,9 +52,11 @@ const tabs = [
         yours and ours.
       </p>
       <InstallTabs tabs={tabs} />
+          </div>
     </section>
 
     <section class="section" data-pagefind-body>
+      <div class="wrap">
       <p class="mono-label">01 · why</p>
       <h2>The checks you need, none of the index you can’t have</h2>
       <p>
@@ -61,7 +67,7 @@ const tabs = [
         authority proxies from Open PageRank and Tranco.
       </p>
       <p>
-        <strong>What deliberately doesn’t:</strong> there is no free
+        <strong>What deliberately doesn’t:</strong> there is no free{' '}
         <em>Google</em> volume source (Bing volumes come with your own Webmaster
         key), no free backlink graph, and no free clickstream panel — so lumen
         doesn’t fabricate one. A number with no source isn’t a metric, it’s a
@@ -101,9 +107,11 @@ const tabs = [
         </svg>
         <figcaption>Fig. 01 | Everything lumen can tell you without a paid index — and the things it declines to invent.</figcaption>
       </figure>
+          </div>
     </section>
 
     <section class="section" data-pagefind-body>
+      <div class="wrap">
       <p class="mono-label">02 · pluggable</p>
       <h2>Every data source is a plugin</h2>
       <p>
@@ -161,9 +169,11 @@ const tabs = [
         </svg>
         <figcaption>Fig. 02 | Every external number enters through the provider interface. Swap a source, keep the commands.</figcaption>
       </figure>
+          </div>
     </section>
 
     <section class="section" data-pagefind-body>
+      <div class="wrap">
       <p class="mono-label">03 · agents first</p>
       <h2>Built for agents, usable by humans</h2>
       <p>
@@ -233,9 +243,11 @@ const tabs = [
         </svg>
         <figcaption>Fig. 03 | One engine, three doors: the CLI, a stdio MCP server for agents, and a thin remote gateway that never pretends to crawl.</figcaption>
       </figure>
+          </div>
     </section>
 
     <section class="section" data-pagefind-body>
+      <div class="wrap">
       <p class="mono-label">04 · data honesty</p>
       <h2>If we don’t know, we say so</h2>
       <p>
@@ -272,9 +284,11 @@ const tabs = [
         </svg>
         <figcaption>Fig. 04 | Every number carries its source. No source, no number — that’s the whole policy.</figcaption>
       </figure>
+          </div>
     </section>
 
     <section class="section" data-pagefind-body>
+      <div class="wrap">
       <p class="mono-label">next</p>
       <h2>Go somewhere useful</h2>
       <p>
@@ -283,7 +297,6 @@ const tabs = [
         read the <a href={u('/docs/rules-reference/')}>40 audit rules</a> before
         you let a robot near your sitemap.
       </p>
+          </div>
     </section>
-
-  </div>
 </Base>

@@ -102,6 +102,17 @@ All notable changes to lumen are documented here. The format follows
 
 ### Changed
 
+- **Site visual theme refresh**: the landing, docs, `/try` and 404 pages now
+  match the applair.in house theme — 16px root, 1120px landing width, global
+  heading scale/weights, translucent sticky nav with a pill CTA, hero radial
+  glow, pill primary/ghost buttons, border-underlined links, and updated
+  card, code, table, footer and 404 shapes. Lumen's content, wordmark, URLs,
+  `/lumen` and root (`SITE_BASE=/`) builds, light theme + toggle, and existing
+  contrast/a11y gates are unchanged; a new theme gate pins the contract. Docs
+  code blocks render compact clean rows, prose text no longer runs into inline
+  tags, the landing headline gets a theme-safe gradient accent, docs h2
+  dividers use half the surrounding space, and `/try` reads its health note once.
+
 - **Agent findings that never gate by default (#55, #56, #60)**: `ai-policy-consistency`
   now declares `gateDefault: false` because every spec it implements is an IETF
   draft, W3C CG draft or vendor convention — its findings inform but never fail

@@ -87,7 +87,7 @@ const cloudflareCovered = cloudflare.filter((e) => e.status === 'covered').lengt
   <p>
     Rules built on drafts, proposals and vendor conventions report their
     findings but never fail your build: an unstable spec must not break CI.
-    Today those are <code>llms-txt</code> (the llms.txt proposal),
+    Today those are <code>llms-txt</code> (the llms.txt proposal),{' '}
     <code>ai-policy-consistency</code> (IETF/W3C drafts and vendor
     conventions) and <code>markdown-negotiation</code> (vendor Markdown
     conventions); <code>ai-bot-wall</code> also never gates because its
@@ -97,15 +97,15 @@ const cloudflareCovered = cloudflare.filter((e) => e.status === 'covered').lengt
   <p>
     The report's <code>gate</code> block always names the ignored rules, and
     the CLI prints them in the human summary, so the exclusion is never silent.
-    The old <code>ai-search</code> category name still works as a deprecated
+    The old <code>ai-search</code> category name still works as a deprecated{' '}
     <code>--only</code> alias for <code>agents</code> for one release.
   </p>
 
   <h2 id="coverage">External coverage</h2>
   <p>
     Where lumen stands against the two public agent-readiness rubrics
-    ({lighthouseCovered}/{lighthouse.length} Lighthouse, {cloudflareCovered}/{cloudflare.length} Cloudflare).
-    <code>not yet</code> means no lumen rule covers the check — the report's
+    ({lighthouseCovered}/{lighthouse.length} Lighthouse, {cloudflareCovered}/{cloudflare.length} Cloudflare).{' '}
+    <code>not yet</code> means no lumen rule covers the check — the report's{' '}
     <code>agents.coverage</code> block carries the same table in JSON.
   </p>
   <h3>Lighthouse agentic audits</h3>
@@ -145,7 +145,7 @@ const cloudflareCovered = cloudflare.filter((e) => e.status === 'covered').lengt
     </tbody>
   </table>
   <p>
-    Rules whose specs are all drafts, proposals or vendor conventions carry
+    Rules whose specs are all drafts, proposals or vendor conventions carry{' '}
     <code>gateDefault: false</code>, which is why the draft-spec gate above
     keeps their findings informative unless you opt in.
   </p>
@@ -164,7 +164,7 @@ const cloudflareCovered = cloudflare.filter((e) => e.status === 'covered').lengt
 
   <h2 id="probe-vs-scan">Probe vs scan</h2>
   <p>
-    <em>Scan</em> is what lumen does: fetch your pages and judge the bytes.
+    <em>Scan</em> is what lumen does: fetch your pages and judge the bytes.{' '}
     <em>Probe</em> is the generic verb for checking from the outside with a
     different identity — site crawlers, a vendor's MCP check, a real-browser
     agent. Some agent checks can only be probed (for example, whether a bot
@@ -174,12 +174,12 @@ const cloudflareCovered = cloudflare.filter((e) => e.status === 'covered').lengt
 
   <h2 id="report">Report blocks</h2>
   <p>
-    Agent audits add three blocks to the JSON report: <code>gate</code>
-    (<code>ignoredRuleIds</code> + the <code>includeDraftSpecs</code> flag),
+    Agent audits add three blocks to the JSON report: <code>gate</code>{' '}
+    (<code>ignoredRuleIds</code> + the <code>includeDraftSpecs</code> flag),{' '}
     <code>agents.groups</code> (per-group passed/total/findings over the agent
-    rules that ran — info findings never fail a group), and
-    <code>agents.coverage</code> (the tables above in JSON). Over MCP,
-    <code>passesThreshold</code> excludes ignored rules and the payload echoes
+    rules that ran — info findings never fail a group), and{' '}
+    <code>agents.coverage</code> (the tables above in JSON). Over MCP,{' '}
+    <code>passesThreshold</code> excludes ignored rules and the payload echoes{' '}
     <code>ignoredRuleIds</code>.
   </p>
 </DocsLayout>
