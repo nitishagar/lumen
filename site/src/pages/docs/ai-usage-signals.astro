@@ -51,16 +51,16 @@ const signals = [
   </table>
   <p>
     Page-scoped rows are read from the seed page only. When the seed page was
-    not checked (skipped, non-HTML, or oversize), those rows read
+    not checked (skipped, non-HTML, or oversize), those rows read{' '}
     <code>not checked</code> — never <code>not present</code>.
   </p>
 
   <h2 id="reading">Reading the table</h2>
   <p>
-    Each row carries a maturity label (<code>IETF draft</code>,
-    <code>vendor convention</code>, <code>W3C CG report</code>,
+    Each row carries a maturity label (<code>IETF draft</code>,{' '}
+    <code>vendor convention</code>, <code>W3C CG report</code>,{' '}
     <code>non-standard</code>) and a <code>honored by</code> list naming the
-    vendors documented as honoring the signal — <code>none documented</code>
+    vendors documented as honoring the signal — <code>none documented</code>{' '}
     when nobody is. A row that says <code>not present</code> means lumen
     checked that source and found nothing.
   </p>
@@ -75,10 +75,10 @@ const signals = [
   <h2 id="contradictions">Contradictions</h2>
   <p>
     Clear disagreements — a signal welcoming training or search while the
-    matching bots are blocked, or TDM/Bing restrictions against an
+    matching bots are blocked, or TDM/Bing restrictions against an{' '}
     <code>Allow: /</code> shared preference — are reported as warnings.
     Missing counterparts (a signal with no shared token to match it) and
-    malformed values are info. The summary line counts both:
+    malformed values are info. The summary line counts both:{' '}
     <code>AI usage signals: 4 sources found, 1 conflict</code>.
   </p>
 </DocsLayout>

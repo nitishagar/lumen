@@ -152,7 +152,7 @@ const summary = [
   <p>
     The contract is stable across every renderer: <code>0</code> under
     threshold, <code>1</code> findings at/above <code>failThreshold</code> (or
-    new findings with <code>--baseline</code>; an incomplete run always gates),
+    new findings with <code>--baseline</code>; an incomplete run always gates),{' '}
     <code>2</code> usage/config error.
   </p>
 
@@ -160,11 +160,11 @@ const summary = [
   <p>
     Rules built on drafts, proposals and vendor conventions (see <a href={u('/docs/agent-coverage/#gate')}>the draft-spec gate</a>)
     report their findings but never fail the gate — an unstable spec must not
-    break your build. Today the non-gating rules are <code>llms-txt</code>,
-    <code>ai-policy-consistency</code>, <code>markdown-negotiation</code> and
+    break your build. Today the non-gating rules are <code>llms-txt</code>,{' '}
+    <code>ai-policy-consistency</code>, <code>markdown-negotiation</code> and{' '}
     <code>ai-bot-wall</code> (opt-in probe observations). The ignored rules are
     named in the report's <code>gate</code> block and in the human summary, so
-    the exclusion is never silent. To fail on them too, set
+    the exclusion is never silent. To fail on them too, set{' '}
     <code>gate.includeDraftSpecs</code> in <code>lumen.config.json</code>.
   </p>
 </DocsLayout>

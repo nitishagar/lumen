@@ -1,15 +1,15 @@
 /*
- * lumen design tokens — dark-first.
+ * lumen design tokens — dark-first, matching the applair.in house theme.
  *
  * The token VOCABULARY (dark slate surfaces, violet→cyan gradient accents,
- * system font stacks, mono micro-labels, 14/8px radii, 18px root) matches
- * the applair.in house theme; every concrete value is chosen for WCAG AA
- * in both themes (verified by the G2 contrast gate, which parses THIS
- * file — keep the fixture and this file in sync).
+ * system font stacks, 1120px landing / 48rem docs, 14/8px radii, 16px root)
+ * matches applair.in; every concrete value used for text is chosen for
+ * WCAG AA in both themes (verified by the G2 contrast gate, which parses
+ * THIS file — keep the fixture and this file in sync).
  *
  * Theming: dark on :root; light via [data-theme="light"]; no-JS auto-light
  * via the prefers-color-scheme media block (which must stay token-identical
- * to the light block — asserted by G2). The header/footer theme toggle
+ * to the light block — asserted by G2/G1). The header/footer theme toggle
  * cycles auto → dark → light (Base.astro).
  */
 :root {
@@ -17,18 +17,22 @@
   --bg: #0a0b0f;
   --surface: #12141c;
   --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
   --hover: #171a24;
 
   /* text */
   --text: #e7e9ef;
   --dim: #9aa0b4;
 
-  /* violet text-safe accent (labels, badges, buttons — never body links);
-     --accent-strong/--accent-2/--gradient are graphics-only (never text) */
+  /* violet + cyan accents; --accent and --accent-2 are text-safe (labels,
+     badges, links/selected states), --accent-strong/--gradient are graphic
+     fills and gradient pairs. --gradient-text resolves to the text-safe
+     accent pair in each theme. */
   --accent: #a78bfa;
   --accent-strong: #8b5cf6;
   --accent-2: #06b6d4;
   --gradient: linear-gradient(135deg, #8b5cf6 0%, #06b6d4 100%);
+  --gradient-text: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
 
   /* the ONE pinned link pair, site-wide */
   --link: #06b6d4;
@@ -44,22 +48,31 @@
   --badge-amber-bg: #332c1c;
   --badge-red: #f87171;
   --badge-red-bg: #332325;
+  --error: #fca5a5;
+
+  /* chrome + elevation (applair shapes, light derived separately) */
+  --nav-bg: rgba(10, 11, 15, 0.72);
+  --glow-opacity: 0.42;
+  --shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.6);
+  --btn-primary-fg: #0a0b0f;
+  --btn-shadow: 0 10px 30px -10px rgba(139, 92, 246, 0.55);
+  --btn-shadow-hover: 0 14px 36px -10px rgba(6, 182, 212, 0.55);
 
   /* type */
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Inter,
     "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --root-size: 18px;
+  --root-size: 16px;
 
   /* shape + motion */
   --radius-card: 14px;
   --radius-btn: 8px;
-  --radius-code: 8px;
+  --radius-code: 5px;
   --radius-pill: 999px;
   --speed: 0.2s;
 
   /* layout */
-  --max-landing: 72rem;
+  --max-landing: 1120px;
   --max-prose: 48rem;
   /* figures render at their own scale so in-SVG type stays close to
      body-text size instead of ballooning with the landing width */
@@ -70,6 +83,7 @@
   --bg: #ffffff;
   --surface: #f4f5f7;
   --border: rgba(10, 11, 15, 0.1);
+  --border-strong: rgba(10, 11, 15, 0.16);
   --hover: #e9ecf0;
 
   --text: #12141c;
@@ -80,6 +94,14 @@
   --accent-2: #0e7490;
   --gradient: linear-gradient(135deg, #8b5cf6 0%, #06b6d4 100%);
   --link: #0e7490;
+  --error: #b91c1c;
+
+  --nav-bg: rgba(255, 255, 255, 0.78);
+  --glow-opacity: 0.12;
+  --shadow: 0 10px 30px -12px rgba(10, 11, 15, 0.18);
+  --btn-primary-fg: #0a0b0f;
+  --btn-shadow: 0 10px 30px -10px rgba(139, 92, 246, 0.35);
+  --btn-shadow-hover: 0 14px 36px -10px rgba(6, 182, 212, 0.35);
 
   --badge-green: #166534;
   --badge-green-bg: #e8f2ec;
@@ -100,6 +122,7 @@
     --bg: #ffffff;
     --surface: #f4f5f7;
     --border: rgba(10, 11, 15, 0.1);
+    --border-strong: rgba(10, 11, 15, 0.16);
     --hover: #e9ecf0;
 
     --text: #12141c;
@@ -110,6 +133,14 @@
     --accent-2: #0e7490;
     --gradient: linear-gradient(135deg, #8b5cf6 0%, #06b6d4 100%);
     --link: #0e7490;
+    --error: #b91c1c;
+
+    --nav-bg: rgba(255, 255, 255, 0.78);
+    --glow-opacity: 0.12;
+    --shadow: 0 10px 30px -12px rgba(10, 11, 15, 0.18);
+    --btn-primary-fg: #0a0b0f;
+    --btn-shadow: 0 10px 30px -10px rgba(139, 92, 246, 0.35);
+    --btn-shadow-hover: 0 14px 36px -10px rgba(6, 182, 212, 0.35);
 
     --badge-green: #166534;
     --badge-green-bg: #e8f2ec;
