@@ -14,7 +14,7 @@
  *    or object form, `lumen` preferred).
  *  - No `bin` ⇒ the CLI surface has not landed yet: the smoke prints a
  *    ::notice:: and exits 0 (E2 skip-when-unconfigured semantics, same design
- *    as the deploy-worker guard — the gate activates the moment the real CLI
+ *    as the E2 skip-when-unconfigured guards — the gate activates the moment the real CLI
  *    exposes `bin`, zero workflow/script changes).
  *  - With a bin present the smoke asserts, deterministically and with ZERO
  *    network (I4):

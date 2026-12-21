@@ -112,6 +112,14 @@ All notable changes to lumen are documented here. The format follows
   code blocks render compact clean rows, prose text no longer runs into inline
   tags, the landing headline gets a theme-safe gradient accent, docs h2
   dividers use half the surrounding space, and `/try` reads its health note once.
+- **Worker deploys moved to Cloudflare Workers Builds**: the token-based
+  GitHub Actions deploy workflow is removed; pushes to `main` deploy
+  `lumen-mcp` through the Git-connected Workers Builds project (repo-root
+  install, `npm run build:worker -w @lumen-seo/mcp`, workspace-pinned Wrangler
+  deploy, watch paths for the mcp/providers/core workspaces plus the lockfile
+  and root config, `NODE_VERSION=22`). `docs/release.md` documents the exact
+  settings; `LUMEN_PSI_KEY` and `LUMEN_CRUX_KEY` are persistent Worker secrets
+  set once by the owner, and `GOOGLE_API_KEY` no longer has a workflow reader.
 
 - **Agent findings that never gate by default (#55, #56, #60)**: `ai-policy-consistency`
   now declares `gateDefault: false` because every spec it implements is an IETF
